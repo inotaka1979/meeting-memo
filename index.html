@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://api.anthropic.com https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self';">
+<meta name="description" content="会議・展示会での会話を、スマホだけで音声メモ・議事録として残すアプリ">
+<meta name="theme-color" content="#1E5BB8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MeetingMemo">
+<title>Meeting Memo</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<style>
+:root{
+  --bg:#F4F6FA;--card:#FFFFFF;--text:#1A1A1A;--sub:#5A5F6A;--dim:#8A8F99;--line:#E1E5EC;
+  --accent:#1E5BB8;--accent-dark:#164A96;--danger:#C62828;--rec:#E64A19;--ok:#2E7D32;--warn:#B26A00;
+  --shadow:0 1px 3px rgba(0,0,0,.08);
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#121417;--card:#1C1F24;--text:#ECEEF2;--sub:#B6BAC3;--dim:#8A8F99;--line:#2C3037;--accent:#5B95E8;--accent-dark:#3F7AD1;}
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
+body{min-height:100dvh;padding-bottom:calc(var(--sab) + 12px)}
+button{font:inherit;color:inherit}
+input,textarea,select{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+input:focus,textarea:focus,select:focus,button:focus-visible{outline:3px solid rgba(30,91,184,.45);outline-offset:1px}
+textarea{resize:vertical;min-height:80px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+header{position:sticky;top:0;z-index:10;background:var(--accent);color:#fff;padding:calc(var(--sat) + 10px) 12px 10px;display:flex;align-items:center;gap:8px;box-shadow:var(--shadow)}
+header h1{font-size:17px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbtn{background:rgba(255,255,255,.16);border:0;border-radius:10px;color:#fff;min-width:44px;min-height:44px;padding:0 12px;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.hbtn:active{background:rgba(255,255,255,.3)}
+main{padding:12px;max-width:760px;margin:0 auto}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow)}
+.card h2{font-size:14px;color:var(--sub);margin:0 0 8px;font-weight:600;letter-spacing:.02em}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.field{margin-bottom:10px}
+.field label{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
+.btn{border:0;border-radius:12px;min-height:44px;padding:10px 14px;background:var(--accent);color:#fff;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.btn:active{background:var(--accent-dark)}
+.btn.sec{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.btn.ghost{background:transparent;color:var(--sub);border:1px solid var(--line)}
+.btn.danger{background:transparent;color:var(--danger);border:1.5px solid var(--danger)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.block{width:100%}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.memo-item{display:block;width:100%;text-align:left;background:var(--card);border:0;border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:var(--shadow);cursor:pointer}
+.memo-item:active{background:var(--line)}
+.memo-item .t{font-weight:600;font-size:16px;display:flex;gap:6px;align-items:center}
+.memo-item .m{font-size:12px;color:var(--sub);margin-top:2px}
+.memo-item .p{font-size:13px;color:var(--dim);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kind{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--line);color:var(--sub);white-space:nowrap}
+.kind.meeting{background:#E3ECFA;color:#164A96}.kind.expo{background:#FDEBDD;color:#8A3E00}
+@media (prefers-color-scheme:dark){.kind.meeting{background:#1F3358;color:#BBD1F5}.kind.expo{background:#4A2A12;color:#F8C9A4}}
+.empty{text-align:center;color:var(--dim);padding:40px 12px;font-size:14px}
+.fab{position:fixed;right:18px;bottom:calc(var(--sab) + 18px);width:60px;height:60px;border-radius:50%;background:var(--accent);color:#fff;font-size:30px;border:0;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:9;display:flex;align-items:center;justify-content:center}
+/* recorder */
+.recbar{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.micbtn{width:72px;height:72px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:30px;box-shadow:0 3px 10px rgba(0,0,0,.2);flex:none;display:flex;align-items:center;justify-content:center}
+.micbtn.on{background:var(--rec);animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(230,74,25,.55)}70%{box-shadow:0 0 0 18px rgba(230,74,25,0)}100%{box-shadow:0 0 0 0 rgba(230,74,25,0)}}
+.recinfo{flex:1;min-width:0}
+.recinfo .st{font-weight:600}
+.recinfo .st.on{color:var(--rec)}
+.recinfo .sub{font-size:12px;color:var(--sub)}
+.interim{font-size:14px;color:var(--dim);min-height:22px;padding:6px 10px;border-left:3px solid var(--line);margin:6px 0;font-style:italic;word-break:break-word}
+.seg{display:flex;gap:8px;padding:8px 0;border-top:1px solid var(--line);align-items:flex-start}
+.seg:first-child{border-top:0}
+.seg .ts{font-size:11px;color:var(--dim);flex:none;width:44px;padding-top:4px;font-variant-numeric:tabular-nums}
+.seg .tx{flex:1;min-width:0}
+.seg .tx textarea{min-height:40px;padding:6px 8px;border-color:transparent;background:transparent}
+.seg .tx textarea:focus{border-color:var(--line);background:var(--card)}
+.seg .del{background:none;border:0;color:var(--dim);font-size:18px;min-width:36px;min-height:36px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 12px;font-size:13px;min-height:36px}
+.chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.photos .ph{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--line)}
+.photos img{width:100%;height:100%;object-fit:cover;display:block}
+.photos .x{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:50%;width:28px;height:28px;font-size:15px}
+.audio-item{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+.audio-item audio{flex:1;min-width:0;height:36px}
+.md{font-size:15px;line-height:1.65;word-break:break-word}
+.md h1,.md h2,.md h3{font-size:15px;margin:14px 0 6px;color:var(--accent)}
+.md h1{font-size:17px}.md ul,.md ol{padding-left:20px;margin:4px 0}.md p{margin:6px 0}
+.md input[type=checkbox]{width:auto;margin-right:6px}
+.md code{background:var(--line);padding:1px 4px;border-radius:4px;font-size:13px}
+.note{font-size:12px;color:var(--sub);line-height:1.5}
+.note.warn{color:var(--warn)}
+.status{font-size:13px;color:var(--sub);min-height:20px}
+.status.err{color:var(--danger)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sab) + 90px);background:#222;color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.show{opacity:.95}
+.topline{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.topline h2{margin:0}
+.small{font-size:12px}
+details summary{cursor:pointer;color:var(--sub);font-size:13px;padding:4px 0}
+.hidden{display:none!important}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.search{margin-bottom:10px}
+.ai-out{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
+</style>
+</head>
+<body>
+<header role="banner">
+  <button class="hbtn" id="backBtn" aria-label="戻る" hidden>‹</button>
+  <h1 id="title">Meeting Memo</h1>
+  <button class="hbtn" id="settingsBtn" aria-label="設定">⚙</button>
+</header>
+
+<main id="view" role="main"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ======================= templates ======================= -->
+<template id="tpl-list">
+  <input class="search" id="q" type="search" placeholder="🔍 タイトル・本文・人物で検索" autocomplete="off">
+  <div id="memoList"></div>
+  <footer>データはこの端末の中だけに保存されます。<br>機種変更や誤削除に備えて、設定画面からバックアップを取ってください。</footer>
+  <button class="fab" id="newBtn" aria-label="新しいメモを作成">＋</button>
+</template>
+
+<template id="tpl-editor">
+  <div class="card">
+    <div class="field"><label for="f-title">タイトル</label><input id="f-title" placeholder="例: ○○社との打合せ / △△展 ブース訪問"></div>
+    <div class="field"><label>種類</label>
+      <div class="chips" id="f-kind">
+        <button type="button" class="chip" data-v="meeting">🗓 会議</button>
+        <button type="button" class="chip" data-v="expo">🏢 展示会</button>
+        <button type="button" class="chip" data-v="other">📝 その他</button>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="f-date">日時</label><input id="f-date" type="datetime-local"></div>
+      <div class="field"><label for="f-place">場所 / ブース</label><input id="f-place" placeholder="会議室A / 東3ホール B-12"></div>
+    </div>
+    <div class="field"><label for="f-people">相手・参加者（会社名・氏名・役職）</label><input id="f-people" placeholder="○○社 山田様（営業部長）, 田中"></div>
+    <div class="field"><label for="f-tags">タグ（カンマ区切り）</label><input id="f-tags" placeholder="見積, 要フォロー, 新製品"></div>
+  </div>
+
+  <div class="card">
+    <div class="topline"><h2>🎙 音声メモ（文字起こし）</h2><span class="small" id="segCount"></span></div>
+    <div class="recbar">
+      <button class="micbtn" id="micBtn" aria-label="音声認識を開始 / 停止" aria-pressed="false">🎤</button>
+      <div class="recinfo">
+        <div class="st" id="recState">タップして録音開始</div>
+        <div class="sub" id="recSub">話した内容が自動で文字になります</div>
+      </div>
+    </div>
+    <div class="interim" id="interim" aria-live="polite"></div>
+    <div id="segments"></div>
+    <div class="field" style="margin-top:8px"><label for="f-manual">手入力で追加（キーボードのマイク🎤からの音声入力もここに使えます）</label>
+      <textarea id="f-manual" placeholder="要点をメモ…"></textarea>
+      <div class="row" style="margin-top:6px"><button class="btn sec" id="addManual">＋ 追加</button></div>
+    </div>
+    <details>
+      <summary>録音（音声ファイル）の設定</summary>
+      <label class="row" style="margin:6px 0"><input type="checkbox" id="f-audio" style="width:auto;flex:none"> <span class="small">文字起こしと同時に音声も録音して保存する（容量を使います）</span></label>
+      <div id="audioList"></div>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>📷 写真（名刺・ブース・資料）</h2>
+    <div class="row">
+      <label class="btn sec" style="cursor:pointer">📷 撮影<input type="file" accept="image/*" capture="environment" id="f-camera" class="sr-only"></label>
+      <label class="btn ghost" style="cursor:pointer">🖼 選択<input type="file" accept="image/*" multiple id="f-gallery" class="sr-only"></label>
+    </div>
+    <div class="photos" id="photos"></div>
+  </div>
+
+  <div class="card">
+    <h2>✏️ 自由メモ・補足</h2>
+    <textarea id="f-notes" placeholder="気づき、宿題、次回までにやること など"></textarea>
+  </div>
+
+  <div class="card">
+    <div class="topline"><h2>🤖 AI 議事録</h2><span class="small" id="aiModel"></span></div>
+    <div class="row">
+      <button class="btn block" id="aiBtn">議事録を生成</button>
+    </div>
+    <div class="status" id="aiStatus"></div>
+    <div class="ai-out hidden" id="aiOutWrap">
+      <div class="md" id="aiOut"></div>
+      <div class="row" style="margin-top:8px"><button class="btn ghost" id="aiEdit">✏️ 編集</button><button class="btn ghost" id="aiClear">🗑 消去</button></div>
+      <textarea id="aiRaw" class="hidden mono" style="margin-top:8px;min-height:200px"></textarea>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📤 出力</h2>
+    <div class="grid2">
+      <button class="btn" id="shareBtn">共有</button>
+      <button class="btn sec" id="copyBtn">コピー</button>
+      <button class="btn ghost" id="dlBtn">.md 保存</button>
+      <button class="btn danger" id="delBtn">削除</button>
+    </div>
+    <div class="note" style="margin-top:8px">共有からメール・LINE・Slack・メモ帳などに送れます。</div>
+  </div>
+  <div class="status" id="saveStatus"></div>
+</template>
+
+<template id="tpl-settings">
+  <div class="card">
+    <h2>🤖 AI 議事録（Claude API）</h2>
+    <div class="field"><label for="s-key">API キー</label><input id="s-key" type="password" autocomplete="off" placeholder="sk-ant-..."></div>
+    <div class="field"><label for="s-model">モデル</label><input id="s-model" placeholder="claude-opus-5"></div>
+    <div class="field"><label for="s-prompt">追加の指示（任意）</label><textarea id="s-prompt" placeholder="例: 社内向けの敬体で。金額は必ず表にまとめる。"></textarea></div>
+    <div class="note warn">API キーはこの端末のブラウザ内にのみ保存され、Anthropic の API 以外には送信されません。共用端末では保存しないでください。</div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="s-save">保存</button><button class="btn ghost" id="s-test">接続テスト</button></div>
+    <div class="status" id="s-status"></div>
+  </div>
+  <div class="card">
+    <h2>🎙 音声認識</h2>
+    <div class="field"><label for="s-lang">認識言語</label>
+      <select id="s-lang"><option value="ja-JP">日本語</option><option value="en-US">English (US)</option><option value="zh-CN">中文</option><option value="ko-KR">한국어</option></select>
+    </div>
+    <label class="row"><input type="checkbox" id="s-audio" style="width:auto;flex:none"><span class="small">新規メモで音声録音を既定で ON にする</span></label>
+    <div class="note" style="margin-top:8px" id="s-speechInfo"></div>
+  </div>
+  <div class="card">
+    <h2>💾 バックアップ</h2>
+    <div class="grid2">
+      <button class="btn sec" id="s-export">書き出し (JSON)</button>
+      <label class="btn ghost" style="cursor:pointer">読み込み<input type="file" accept="application/json,.json" id="s-import" class="sr-only"></label>
+    </div>
+    <div class="note" style="margin-top:8px">メモ・文字起こし・AI議事録・写真を含みます（音声ファイルは容量のため含みません）。読み込みは同じ ID のメモを上書きします。</div>
+    <div class="status" id="s-storage"></div>
+  </div>
+  <div class="card">
+    <h2>ℹ️ このアプリについて</h2>
+    <div class="note">Meeting Memo v<span id="s-ver"></span> — 会議・展示会の会話をスマホだけでメモ・議事録にする PWA。<br>ホーム画面に追加するとアプリのように使えます（Safari: 共有 → ホーム画面に追加）。</div>
+    <div class="row" style="margin-top:8px"><button class="btn ghost" id="s-update">更新を確認</button></div>
+  </div>
+</template>
+
+<script>
+'use strict';
+const APP_VERSION = '1.0.0';
+const DEFAULT_MODEL = 'claude-opus-5';
+const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@0.125.0/+esm';
+
+/* ------------------------------------------------------------------ utils */
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const pad2 = n => String(n).padStart(2, '0');
+function fmtDT(iso){ const d = new Date(iso); if (isNaN(d)) return ''; return `${d.getFullYear()}/${pad2(d.getMonth()+1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
+function toLocalInput(iso){ const d = iso ? new Date(iso) : new Date(); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
+function fmtClock(ms){ const s = Math.floor(ms/1000); return `${pad2(Math.floor(s/60))}:${pad2(s%60)}`; }
+let toastTimer;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('show'), 2200); }
+function debounce(fn, ms){ let t; return (...a) => { clearTimeout(t); t = setTimeout(()=>fn(...a), ms); }; }
+const KIND_LABEL = { meeting:'会議', expo:'展示会', other:'その他' };
+
+/* --------------------------------------------------------------- settings */
+const SETTINGS_KEY = 'mm_settings';
+function loadSettings(){ try { return Object.assign({ apiKey:'', model:DEFAULT_MODEL, extraPrompt:'', lang:'ja-JP', audioDefault:false }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { return { apiKey:'', model:DEFAULT_MODEL, extraPrompt:'', lang:'ja-JP', audioDefault:false }; } }
+function saveSettings(s){ localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); }
+let settings = loadSettings();
+
+/* -------------------------------------------------------------- IndexedDB */
+const DB_NAME = 'meeting-memo', DB_VER = 1;
+let _db;
+function openDB(){
+  if (_db) return Promise.resolve(_db);
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, DB_VER);
+    r.onupgradeneeded = e => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('memos')) { const s = db.createObjectStore('memos', { keyPath:'id' }); s.createIndex('updatedAt', 'updatedAt'); }
+      if (!db.objectStoreNames.contains('media')) { const s = db.createObjectStore('media', { keyPath:'id' }); s.createIndex('memoId', 'memoId'); }
+    };
+    r.onsuccess = () => { _db = r.result; res(_db); };
+    r.onerror = () => rej(r.error);
+  });
+}
+async function tx(store, mode, fn){
+  const db = await openDB();
+  return new Promise((res, rej) => {
+    const t = db.transaction(store, mode); const s = t.objectStore(store);
+    const out = fn(s); let val;
+    if (out && typeof out.onsuccess !== 'undefined') out.onsuccess = () => { val = out.result; };
+    t.oncomplete = () => res(val); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  });
+}
+const DB = {
+  all: () => tx('memos', 'readonly', s => s.getAll()),
+  get: id => tx('memos', 'readonly', s => s.get(id)),
+  put: m => tx('memos', 'readwrite', s => s.put(m)),
+  del: id => tx('memos', 'readwrite', s => s.delete(id)),
+  mediaByMemo: memoId => tx('media', 'readonly', s => s.index('memoId').getAll(memoId)),
+  mediaPut: m => tx('media', 'readwrite', s => s.put(m)),
+  mediaDel: id => tx('media', 'readwrite', s => s.delete(id)),
+  mediaAll: () => tx('media', 'readonly', s => s.getAll()),
+};
+function newMemo(){
+  const now = new Date().toISOString();
+  return { id: uid(), title:'', kind:'meeting', date: now, place:'', people:'', tags:[], segments:[], notes:'', summary:'', createdAt: now, updatedAt: now, audio: settings.audioDefault };
+}
+
+/* ------------------------------------------------------------- markdown */
+function mdInline(s){
+  return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+function mdToHtml(md){
+  const lines = String(md||'').replace(/\r/g,'').split('\n'); let html = '', list = null;
+  const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
+  for (const raw of lines){
+    const l = raw.trimEnd();
+    let m;
+    if ((m = l.match(/^(#{1,3})\s+(.*)/))) { closeList(); html += `<h${m[1].length}>${mdInline(m[2])}</h${m[1].length}>`; continue; }
+    if ((m = l.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)/))) { if (list !== 'ul') { closeList(); html += '<ul>'; list = 'ul'; } html += `<li><input type="checkbox" disabled ${m[1].trim()?'checked':''}>${mdInline(m[2])}</li>`; continue; }
+    if ((m = l.match(/^\s*[-*]\s+(.*)/))) { if (list !== 'ul') { closeList(); html += '<ul>'; list = 'ul'; } html += `<li>${mdInline(m[1])}</li>`; continue; }
+    if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== 'ol') { closeList(); html += '<ol>'; list = 'ol'; } html += `<li>${mdInline(m[1])}</li>`; continue; }
+    closeList();
+    if (l.trim() === '') continue;
+    if (l.startsWith('|')) { html += `<p class="mono">${esc(l)}</p>`; continue; }
+    html += `<p>${mdInline(l)}</p>`;
+  }
+  closeList(); return html;
+}
+function memoToMarkdown(m){
+  const out = [];
+  out.push(`# ${m.title || '(無題)'}`);
+  out.push('');
+  out.push(`- 種類: ${KIND_LABEL[m.kind] || m.kind}`);
+  out.push(`- 日時: ${fmtDT(m.date)}`);
+  if (m.place) out.push(`- 場所: ${m.place}`);
+  if (m.people) out.push(`- 相手・参加者: ${m.people}`);
+  if (m.tags?.length) out.push(`- タグ: ${m.tags.join(', ')}`);
+  if (m.summary) { out.push('', '## AI 議事録', '', m.summary.trim()); }
+  if (m.notes?.trim()) { out.push('', '## メモ・補足', '', m.notes.trim()); }
+  if (m.segments?.length) { out.push('', '## 文字起こし', ''); for (const s of m.segments) out.push(`- [${s.t}] ${s.text}`); }
+  out.push('', `_Meeting Memo で作成 (${fmtDT(m.updatedAt)})_`);
+  return out.join('\n');
+}
+
+/* ---------------------------------------------------------------- router */
+const view = $('#view');
+let current = null;          // memo being edited
+let rec = null;              // recognizer controller
+window.addEventListener('hashchange', route);
+$('#backBtn').addEventListener('click', () => { location.hash = '#/'; });
+$('#settingsBtn').addEventListener('click', () => { location.hash = location.hash === '#/settings' ? '#/' : '#/settings'; });
+async function route(){
+  if (rec) { await rec.stop(); rec = null; }
+  const h = location.hash || '#/';
+  if (h.startsWith('#/memo/')) return renderEditor(h.slice(7));
+  if (h === '#/settings') return renderSettings();
+  return renderList();
+}
+function setHeader(title, back){ $('#title').textContent = title; $('#backBtn').hidden = !back; }
+
+/* ------------------------------------------------------------------ list */
+async function renderList(){
+  setHeader('Meeting Memo', false);
+  view.replaceChildren($('#tpl-list').content.cloneNode(true));
+  $('#newBtn').addEventListener('click', async () => { const m = newMemo(); await DB.put(m); location.hash = '#/memo/' + m.id; });
+  const memos = (await DB.all()).sort((a,b) => (b.date||'').localeCompare(a.date||''));
+  const list = $('#memoList');
+  const draw = (q='') => {
+    const ql = q.trim().toLowerCase();
+    const rows = memos.filter(m => !ql || [m.title, m.place, m.people, m.notes, m.summary, (m.tags||[]).join(' '), (m.segments||[]).map(s=>s.text).join(' ')].join('\n').toLowerCase().includes(ql));
+    if (!rows.length) { list.innerHTML = `<div class="empty">${memos.length ? '一致するメモがありません' : 'まだメモがありません。<br>右下の ＋ から作成してください。'}</div>`; return; }
+    list.innerHTML = rows.map(m => {
+      const preview = m.summary?.trim() || m.notes?.trim() || (m.segments||[]).map(s=>s.text).join(' ');
+      return `<button class="memo-item" data-id="${esc(m.id)}">
+        <div class="t"><span class="kind ${esc(m.kind)}">${esc(KIND_LABEL[m.kind]||m.kind)}</span><span>${esc(m.title || '(無題)')}</span></div>
+        <div class="m">${esc(fmtDT(m.date))}${m.place ? ' · ' + esc(m.place) : ''}${m.people ? ' · ' + esc(m.people) : ''}</div>
+        ${preview ? `<div class="p">${esc(preview.slice(0,120))}</div>` : ''}
+      </button>`; }).join('');
+  };
+  draw();
+  list.addEventListener('click', e => { const b = e.target.closest('.memo-item'); if (b) location.hash = '#/memo/' + b.dataset.id; });
+  $('#q').addEventListener('input', e => draw(e.target.value));
+}
+
+/* ---------------------------------------------------------------- editor */
+async function renderEditor(id){
+  const m = await DB.get(id);
+  if (!m) { toast('メモが見つかりません'); location.hash = '#/'; return; }
+  current = m;
+  setHeader(m.title || '新しいメモ', true);
+  view.replaceChildren($('#tpl-editor').content.cloneNode(true));
+
+  // --- header fields
+  $('#f-title').value = m.title; $('#f-date').value = toLocalInput(m.date); $('#f-place').value = m.place; $('#f-people').value = m.people;
+  $('#f-tags').value = (m.tags||[]).join(', '); $('#f-notes').value = m.notes; $('#f-audio').checked = !!m.audio;
+  const kindChips = $('#f-kind');
+  const syncKind = () => kindChips.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === m.kind));
+  syncKind();
+  kindChips.addEventListener('click', e => { const c = e.target.closest('.chip'); if (!c) return; m.kind = c.dataset.v; syncKind(); save(); });
+
+  const save = debounce(async () => {
+    m.title = $('#f-title').value.trim(); m.place = $('#f-place').value.trim(); m.people = $('#f-people').value.trim();
+    m.notes = $('#f-notes').value; m.audio = $('#f-audio').checked;
+    m.tags = $('#f-tags').value.split(/[,、，]/).map(s=>s.trim()).filter(Boolean);
+    const d = new Date($('#f-date').value); if (!isNaN(d)) m.date = d.toISOString();
+    m.updatedAt = new Date().toISOString();
+    await DB.put(m);
+    $('#title').textContent = m.title || '新しいメモ';
+    $('#saveStatus').textContent = '保存済 ' + fmtDT(m.updatedAt).slice(11);
+  }, 400);
+  const saveNow = async () => { save(); await new Promise(r => setTimeout(r, 450)); };
+  for (const sel of ['#f-title','#f-date','#f-place','#f-people','#f-tags','#f-notes','#f-audio']) $(sel).addEventListener('input', save);
+
+  // --- segments
+  const segBox = $('#segments');
+  const drawSegs = () => {
+    $('#segCount').textContent = m.segments.length ? `${m.segments.length} 件` : '';
+    segBox.innerHTML = m.segments.map((s, i) => `<div class="seg" data-i="${i}"><div class="ts">${esc(s.t)}</div><div class="tx"><textarea rows="1" aria-label="文字起こし ${i+1}">${esc(s.text)}</textarea></div><button class="del" aria-label="削除">×</button></div>`).join('');
+    segBox.querySelectorAll('textarea').forEach(autoGrow);
+  };
+  function autoGrow(t){ t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+  segBox.addEventListener('input', e => { const t = e.target; if (t.tagName !== 'TEXTAREA') return; autoGrow(t); const i = +t.closest('.seg').dataset.i; m.segments[i].text = t.value; save(); });
+  segBox.addEventListener('click', e => { const b = e.target.closest('.del'); if (!b) return; const i = +b.closest('.seg').dataset.i; m.segments.splice(i, 1); drawSegs(); save(); });
+  drawSegs();
+  const addSegment = (text, src) => { text = text.trim(); if (!text) return; const d = new Date(); m.segments.push({ t: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`, text, src, at: d.toISOString() }); drawSegs(); save(); };
+  $('#addManual').addEventListener('click', () => { addSegment($('#f-manual').value, 'manual'); $('#f-manual').value = ''; });
+
+  // --- speech recognition + audio recording
+  const micBtn = $('#micBtn'), recState = $('#recState'), recSub = $('#recSub'), interim = $('#interim');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { recSub.textContent = 'このブラウザは音声認識に未対応です。下の手入力欄でキーボードの音声入力をご利用ください。'; micBtn.disabled = true; }
+  micBtn.addEventListener('click', async () => {
+    if (rec) { await rec.stop(); rec = null; return; }
+    rec = createRecorder({
+      lang: settings.lang, audio: $('#f-audio').checked,
+      onFinal: text => addSegment(text, 'voice'),
+      onInterim: text => { interim.textContent = text; },
+      onState: (state, info) => {
+        const on = state === 'on';
+        micBtn.classList.toggle('on', on); micBtn.setAttribute('aria-pressed', on); micBtn.textContent = on ? '■' : '🎤';
+        recState.className = 'st' + (on ? ' on' : '');
+        recState.textContent = on ? '● 録音中 ' + (info || '') : (state === 'error' ? '停止（エラー）' : 'タップして録音開始');
+        if (info && state !== 'on') recSub.textContent = info; else if (on) recSub.textContent = 'もう一度タップで停止。画面はスリープしません。'; else recSub.textContent = '話した内容が自動で文字になります';
+        if (!on) interim.textContent = '';
+        if (state !== 'on') rec = null;
+      },
+      onAudio: async blob => {
+        const media = { id: uid(), memoId: m.id, type:'audio', mime: blob.type, size: blob.size, createdAt: new Date().toISOString(), blob };
+        await DB.mediaPut(media); drawMedia(); toast('音声を保存しました');
+      },
+    });
+    await rec.start();
+  });
+
+  // --- media (audio + photos)
+  const photosBox = $('#photos'), audioBox = $('#audioList');
+  let objectUrls = [];
+  async function drawMedia(){
+    objectUrls.forEach(URL.revokeObjectURL); objectUrls = [];
+    const items = await DB.mediaByMemo(m.id);
+    const ph = items.filter(x => x.type === 'photo'), au = items.filter(x => x.type === 'audio');
+    photosBox.innerHTML = ph.map(p => { const u = URL.createObjectURL(p.blob); objectUrls.push(u); return `<div class="ph" data-id="${esc(p.id)}"><a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="写真"></a><button class="x" aria-label="写真を削除">×</button></div>`; }).join('');
+    audioBox.innerHTML = au.map(a => { const u = URL.createObjectURL(a.blob); objectUrls.push(u); return `<div class="audio-item" data-id="${esc(a.id)}"><audio controls preload="none" src="${u}"></audio><span class="small">${Math.round(a.size/1024)}KB</span><button class="del" aria-label="音声を削除">×</button></div>`; }).join('');
+  }
+  photosBox.addEventListener('click', async e => { const b = e.target.closest('.x'); if (!b) return; if (!confirm('この写真を削除しますか？')) return; await DB.mediaDel(b.closest('.ph').dataset.id); drawMedia(); });
+  audioBox.addEventListener('click', async e => { const b = e.target.closest('.del'); if (!b) return; if (!confirm('この音声を削除しますか？')) return; await DB.mediaDel(b.closest('.audio-item').dataset.id); drawMedia(); });
+  const onFiles = async e => {
+    for (const f of e.target.files || []) {
+      try { const blob = await shrinkImage(f); await DB.mediaPut({ id: uid(), memoId: m.id, type:'photo', mime: blob.type, size: blob.size, createdAt: new Date().toISOString(), blob }); }
+      catch (err) { console.error(err); toast('写真の保存に失敗しました'); }
+    }
+    e.target.value = ''; drawMedia();
+  };
+  $('#f-camera').addEventListener('change', onFiles); $('#f-gallery').addEventListener('change', onFiles);
+  drawMedia();
+
+  // --- AI minutes
+  const aiOut = $('#aiOut'), aiRaw = $('#aiRaw'), aiWrap = $('#aiOutWrap'), aiStatus = $('#aiStatus'), aiBtn = $('#aiBtn');
+  $('#aiModel').textContent = settings.model || DEFAULT_MODEL;
+  const drawSummary = () => { aiWrap.classList.toggle('hidden', !m.summary); aiOut.innerHTML = mdToHtml(m.summary); aiRaw.value = m.summary; };
+  drawSummary();
+  $('#aiEdit').addEventListener('click', () => { const showRaw = aiRaw.classList.toggle('hidden') === false; aiOut.classList.toggle('hidden', showRaw); $('#aiEdit').textContent = showRaw ? '👁 プレビュー' : '✏️ 編集'; });
+  aiRaw.addEventListener('input', () => { m.summary = aiRaw.value; aiOut.innerHTML = mdToHtml(m.summary); save(); });
+  $('#aiClear').addEventListener('click', () => { if (!confirm('AI 議事録を消去しますか？')) return; m.summary = ''; drawSummary(); save(); });
+  aiBtn.addEventListener('click', async () => {
+    if (!settings.apiKey) { if (confirm('AI 議事録には Claude API キーが必要です。設定画面を開きますか？')) location.hash = '#/settings'; return; }
+    if (!m.segments.length && !m.notes.trim()) { toast('文字起こしかメモを先に入力してください'); return; }
+    if (m.summary && !confirm('既存の AI 議事録を上書きしますか？')) return;
+    if (rec) { await rec.stop(); rec = null; }
+    await saveNow();
+    aiBtn.disabled = true; aiStatus.className = 'status'; aiStatus.textContent = 'モデルを読み込み中…'; aiWrap.classList.remove('hidden'); aiOut.innerHTML = '';
+    let text = '';
+    try {
+      await generateMinutes(m, {
+        onStatus: s => { aiStatus.textContent = s; },
+        onDelta: d => { text += d; aiOut.innerHTML = mdToHtml(text); },
+      });
+      m.summary = text.trim(); drawSummary(); save();
+      aiStatus.textContent = '完了'; toast('議事録を生成しました');
+    } catch (err) {
+      console.error(err);
+      aiStatus.className = 'status err'; aiStatus.textContent = 'エラー: ' + describeApiError(err);
+      if (text.trim()) { m.summary = text.trim(); drawSummary(); save(); } else aiWrap.classList.toggle('hidden', !m.summary);
+    } finally { aiBtn.disabled = false; }
+  });
+
+  // --- export
+  const md = () => memoToMarkdown(m);
+  const fname = () => `${(m.title || 'memo').replace(/[\\/:*?"<>|]/g,'_')}_${toLocalInput(m.date).slice(0,10)}.md`;
+  $('#shareBtn').addEventListener('click', async () => {
+    await saveNow();
+    const text = md();
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [new File([text], fname(), { type:'text/markdown' })] })) {
+        await navigator.share({ title: m.title || 'Meeting Memo', text, files: [new File([text], fname(), { type:'text/markdown' })] });
+      } else if (navigator.share) { await navigator.share({ title: m.title || 'Meeting Memo', text }); }
+      else { await navigator.clipboard.writeText(text); toast('共有非対応のためコピーしました'); }
+    } catch (err) { if (err && err.name !== 'AbortError') { try { await navigator.clipboard.writeText(text); toast('共有できなかったのでコピーしました'); } catch { toast('共有に失敗しました'); } } }
+  });
+  $('#copyBtn').addEventListener('click', async () => { await saveNow(); try { await navigator.clipboard.writeText(md()); toast('Markdown をコピーしました'); } catch { toast('コピーに失敗しました'); } });
+  $('#dlBtn').addEventListener('click', async () => { await saveNow(); downloadBlob(new Blob([md()], { type:'text/markdown;charset=utf-8' }), fname()); });
+  $('#delBtn').addEventListener('click', async () => {
+    if (!confirm('このメモを削除しますか？（写真・音声も削除されます）')) return;
+    if (rec) { await rec.stop(); rec = null; }
+    for (const x of await DB.mediaByMemo(m.id)) await DB.mediaDel(x.id);
+    await DB.del(m.id); toast('削除しました'); location.hash = '#/';
+  });
+  if (!m.title) $('#f-title').focus();
+}
+function downloadBlob(blob, name){ const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u), 3000); }
+function shrinkImage(file, max=1600, q=0.82){
+  return new Promise((res, rej) => {
+    const img = new Image(); const u = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(u);
+      const r = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? res(b) : rej(new Error('toBlob failed')), 'image/jpeg', q);
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('image decode failed')); };
+    img.src = u;
+  });
+}
+
+/* ------------------------------------------------ speech + audio recorder */
+function createRecorder({ lang, audio, onFinal, onInterim, onState, onAudio }){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let active = false, sr = null, mr = null, stream = null, wake = null, startedAt = 0, timer = null, restarts = 0, chunks = [];
+  let lastInterim = '';
+  const status = () => onState('on', fmtClock(Date.now() - startedAt));
+  function buildSR(){
+    const r = new SR(); r.lang = lang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    r.onresult = e => {
+      let interimText = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const res = e.results[i]; const t = res[0].transcript;
+        if (res.isFinal) { onFinal(t); lastInterim = ''; } else interimText += t;
+      }
+      if (interimText) { lastInterim = interimText; onInterim(interimText); }
+    };
+    r.onerror = e => {
+      if (!active) return;
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stop('マイクの使用が許可されていません。設定 → Safari → マイク を確認してください。', 'error'); }
+      else if (e.error === 'network') { stop('音声認識サービスに接続できません（通信環境を確認）。', 'error'); }
+      // 'no-speech' / 'aborted' / 'audio-capture' -> onend で自動再開
+    };
+    r.onend = () => {
+      if (!active) return;
+      // iOS/Android とも無音や一定時間で勝手に終了するので、録音中なら再開
+      if (lastInterim.trim()) { onFinal(lastInterim); lastInterim = ''; }
+      restarts++;
+      setTimeout(() => { if (!active) return; try { sr = buildSR(); sr.start(); } catch (err) { stop('音声認識を再開できませんでした: ' + err.message, 'error'); } }, restarts > 20 ? 1500 : 250);
+    };
+    return r;
+  }
+  async function start(){
+    active = true; startedAt = Date.now();
+    try {
+      if (audio && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+        mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+        mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+        mr.onstop = () => { if (chunks.length) onAudio(new Blob(chunks, { type: mr.mimeType || mime || 'audio/webm' })); chunks = []; };
+        mr.start(1000);
+      }
+    } catch (err) { console.warn('MediaRecorder unavailable', err); }
+    try { sr = buildSR(); sr.start(); }
+    catch (err) { stop('音声認識を開始できませんでした: ' + err.message, 'error'); return; }
+    try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+    document.addEventListener('visibilitychange', onVis);
+    timer = setInterval(status, 1000); status();
+  }
+  async function onVis(){ if (document.visibilityState === 'visible' && active && !wake) { try { wake = await navigator.wakeLock?.request('screen'); } catch {} } }
+  async function stop(msg, state='off'){
+    if (!active) return; active = false;
+    clearInterval(timer); document.removeEventListener('visibilitychange', onVis);
+    try { sr && sr.stop(); } catch {}
+    try { if (mr && mr.state !== 'inactive') mr.stop(); } catch {}
+    try { stream && stream.getTracks().forEach(t => t.stop()); } catch {}
+    try { await wake?.release(); } catch {} wake = null;
+    if (lastInterim.trim()) { onFinal(lastInterim); lastInterim = ''; }
+    onState(state, msg || '');
+  }
+  return { start, stop };
+}
+
+/* ------------------------------------------------------------- Claude API */
+let _sdk;
+async function loadSdk(){
+  if (!_sdk) _sdk = import(SDK_URL).then(mod => mod.default || mod.Anthropic);
+  return _sdk;
+}
+function describeApiError(err){
+  const s = err?.status;
+  if (s === 401) return 'API キーが無効です（設定画面で確認）';
+  if (s === 403) return 'アクセスが拒否されました';
+  if (s === 429) return 'リクエストが多すぎます。しばらく待って再試行してください';
+  if (s === 400) return '不正なリクエスト: ' + (err.message || '');
+  if (s >= 500) return 'API 側の一時的なエラーです。再試行してください';
+  if (err?.name === 'TypeError' && /import|module|fetch/i.test(err.message || '')) return 'SDK の読み込みに失敗しました（オフライン？）';
+  return err?.message || String(err);
+}
+function buildPrompt(m){
+  const kind = KIND_LABEL[m.kind] || m.kind;
+  const head = [
+    `# 対象: ${kind}`,
+    `- タイトル: ${m.title || '(無題)'}`,
+    `- 日時: ${fmtDT(m.date)}`,
+    m.place && `- 場所/ブース: ${m.place}`,
+    m.people && `- 相手・参加者: ${m.people}`,
+    m.tags?.length && `- タグ: ${m.tags.join(', ')}`,
+  ].filter(Boolean).join('\n');
+  const tr = m.segments.length ? m.segments.map(s => `[${s.t}] ${s.text}`).join('\n') : '(なし)';
+  return `${head}\n\n# 文字起こし（音声認識の自動生成。誤変換・同音異義語の誤りを含みます）\n${tr}\n\n# 手書きメモ・補足\n${m.notes.trim() || '(なし)'}`;
+}
+function systemPrompt(kind, extra){
+  const common = `あなたは日本語の議事録作成の専門家です。ユーザーが会議や展示会でスマホで録った音声認識テキストとメモから、後で読み返して役に立つ議事録を Markdown で作成します。
+
+守ること:
+- 出力は Markdown 本文のみ。前置きや締めの挨拶は書かない。
+- 見出しは "## " で始める。箇条書きは "- "。アクション項目はチェックボックス "- [ ] " を使い、担当者と期限が分かれば書く。
+- 文字起こしには誤認識が含まれる。文脈から明らかな誤変換は自然に直し、意味が取れない箇所は「（不明瞭）」と記す。推測で事実を作らない。
+- 数字・金額・日付・固有名詞は原文をできる限り保持する。
+- 簡潔に。重複は統合する。`;
+  const meeting = `
+セクション構成:
+## 概要（3行以内）
+## 議題と議論の要点
+## 決定事項
+## アクションアイテム
+## 懸念・未決事項
+## 次回予定`;
+  const expo = `
+セクション構成（展示会での商談・情報収集メモ用）:
+## 概要（3行以内）
+## 相手企業・担当者
+## 製品・サービスの要点（特長、価格帯、納期、競合との違い）
+## 自社にとっての関心点・適用可能性
+## 相手からの質問・宿題
+## フォローアップ（次のアクション、資料請求、再訪など）
+## 所感`;
+  const other = `
+セクション構成:
+## 概要
+## 要点
+## アクションアイテム
+## メモ`;
+  return common + (kind === 'expo' ? expo : kind === 'meeting' ? meeting : other) + (extra?.trim() ? `\n\n追加の指示:\n${extra.trim()}` : '');
+}
+async function generateMinutes(m, { onStatus, onDelta }){
+  const Anthropic = await loadSdk();
+  const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true });
+  onStatus('議事録を生成中…');
+  const stream = client.messages.stream({
+    model: settings.model || DEFAULT_MODEL,
+    max_tokens: 16000,
+    system: systemPrompt(m.kind, settings.extraPrompt),
+    messages: [{ role:'user', content: buildPrompt(m) }],
+  });
+  for await (const ev of stream) {
+    if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') onDelta(ev.delta.text);
+  }
+  const final = await stream.finalMessage();
+  if (final.stop_reason === 'refusal') throw new Error('モデルが応答を拒否しました' + (final.stop_details?.explanation ? ': ' + final.stop_details.explanation : ''));
+  if (final.stop_reason === 'max_tokens') onStatus('注意: 出力が長すぎて途中で切れました');
+  return final;
+}
+async function testApi(){
+  const Anthropic = await loadSdk();
+  const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true });
+  const r = await client.messages.create({ model: settings.model || DEFAULT_MODEL, max_tokens: 64, messages: [{ role:'user', content:'「OK」とだけ返答してください。' }] });
+  return r.content.filter(b => b.type === 'text').map(b => b.text).join('');
+}
+
+/* -------------------------------------------------------------- settings */
+async function renderSettings(){
+  setHeader('設定', true);
+  view.replaceChildren($('#tpl-settings').content.cloneNode(true));
+  $('#s-key').value = settings.apiKey; $('#s-model').value = settings.model || DEFAULT_MODEL; $('#s-prompt').value = settings.extraPrompt || '';
+  $('#s-lang').value = settings.lang; $('#s-audio').checked = !!settings.audioDefault; $('#s-ver').textContent = APP_VERSION;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  $('#s-speechInfo').innerHTML = (SR ? '✅ このブラウザは音声認識に対応しています。' : '⚠️ このブラウザは Web 音声認識に未対応です。') +
+    (standalone ? '<br>ホーム画面アプリとして起動中です。もし音声認識が動かない場合は Safari/Chrome で直接開くか、手入力欄でキーボードの音声入力をお使いください。' : '') +
+    '<br>認識は端末やブラウザの音声認識サービス（Apple / Google）で処理されます。';
+  const persist = () => {
+    settings = { ...settings, apiKey: $('#s-key').value.trim(), model: $('#s-model').value.trim() || DEFAULT_MODEL, extraPrompt: $('#s-prompt').value, lang: $('#s-lang').value, audioDefault: $('#s-audio').checked };
+    saveSettings(settings);
+  };
+  $('#s-lang').addEventListener('change', persist); $('#s-audio').addEventListener('change', persist);
+  $('#s-save').addEventListener('click', () => { persist(); toast('保存しました'); });
+  $('#s-test').addEventListener('click', async () => {
+    persist(); const st = $('#s-status'); st.className = 'status';
+    if (!settings.apiKey) { st.className = 'status err'; st.textContent = 'API キーを入力してください'; return; }
+    st.textContent = '接続中…';
+    try { const t = await testApi(); st.textContent = '✅ 接続OK: ' + t.slice(0, 40); }
+    catch (err) { st.className = 'status err'; st.textContent = '❌ ' + describeApiError(err); }
+  });
+  $('#s-export').addEventListener('click', async () => {
+    const memos = await DB.all(); const media = (await DB.mediaAll()).filter(x => x.type === 'photo');
+    const photos = [];
+    for (const p of media) photos.push({ id: p.id, memoId: p.memoId, mime: p.mime, createdAt: p.createdAt, data: await blobToDataUrl(p.blob) });
+    const json = JSON.stringify({ app:'meeting-memo', version: APP_VERSION, exportedAt: new Date().toISOString(), memos, photos });
+    downloadBlob(new Blob([json], { type:'application/json' }), `meeting-memo-backup-${toLocalInput(new Date().toISOString()).slice(0,10)}.json`);
+  });
+  $('#s-import').addEventListener('change', async e => {
+    const f = e.target.files?.[0]; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (data.app !== 'meeting-memo' || !Array.isArray(data.memos)) throw new Error('形式が違います');
+      if (!confirm(`${data.memos.length} 件のメモを読み込みます。同じ ID のメモは上書きされます。よろしいですか？`)) return;
+      for (const m of data.memos) await DB.put(m);
+      for (const p of data.photos || []) { const blob = await (await fetch(p.data)).blob(); await DB.mediaPut({ id: p.id, memoId: p.memoId, type:'photo', mime: p.mime, size: blob.size, createdAt: p.createdAt, blob }); }
+      toast('読み込みました'); showStorage();
+    } catch (err) { toast('読み込み失敗: ' + err.message); }
+    e.target.value = '';
+  });
+  $('#s-update').addEventListener('click', async () => {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (!reg) { toast('Service Worker 未登録'); return; }
+    await reg.update(); toast(reg.waiting ? '新しいバージョンがあります。再読み込みします' : '最新版です');
+    if (reg.waiting) { reg.waiting.postMessage({ type:'SKIP_WAITING' }); setTimeout(() => location.reload(), 500); }
+  });
+  async function showStorage(){
+    const memos = await DB.all(); const media = await DB.mediaAll();
+    let est = ''; try { const q = await navigator.storage?.estimate(); if (q?.usage != null) est = ` / 使用量 ${(q.usage/1048576).toFixed(1)}MB`; } catch {}
+    $('#s-storage').textContent = `メモ ${memos.length} 件、写真 ${media.filter(x=>x.type==='photo').length} 枚、音声 ${media.filter(x=>x.type==='audio').length} 件${est}`;
+    try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch {}
+  }
+  showStorage();
+}
+function blobToDataUrl(blob){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); }); }
+
+/* ------------------------------------------------------------------- boot */
+window.addEventListener('beforeunload', e => { if (rec) { e.preventDefault(); e.returnValue = ''; } });
+route();
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache:'none' }).then(reg => {
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        nw?.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('新しいバージョンがあります。設定 → 更新を確認'); });
+      });
+    }).catch(err => console.warn('SW register failed', err));
+  });
+}
+</script>
+</body>
+</html>

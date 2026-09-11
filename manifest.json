@@ -1,0 +1,20 @@
+{
+  "id": "/meeting-memo/",
+  "name": "Meeting Memo — 会議・展示会メモ",
+  "short_name": "MeetingMemo",
+  "description": "会議・展示会での会話を、スマホだけで音声メモ・議事録として残すアプリ",
+  "lang": "ja",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F4F6FA",
+  "theme_color": "#1E5BB8",
+  "categories": ["productivity", "business"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
