@@ -161,6 +161,13 @@ footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
         <div class="sub" id="recSub">話した内容が自動で文字になります</div>
       </div>
     </div>
+    <div class="field hidden" id="srcWrap"><label>音の入り口</label>
+      <div class="chips" id="f-src">
+        <button type="button" class="chip" data-v="mic">🎤 マイク（対面）</button>
+        <button type="button" class="chip" data-v="web">💻 WEB会議（PC の音 + マイク）</button>
+      </div>
+      <div class="note hidden" id="srcNote" style="margin-top:6px">🎤 を押すと共有の画面が出ます。「画面全体」か会議のタブを選び、<b>音声も共有</b>をオンにしてください（映像は使いません）。イヤホンを使っていても相手の声が入ります。</div>
+    </div>
     <div class="interim" id="interim" aria-live="polite"></div>
     <div id="segments"></div>
     <div class="field" style="margin-top:8px"><label for="f-manual">手入力で追加（キーボードのマイク🎤からの音声入力もここに使えます）</label>
@@ -238,6 +245,15 @@ footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
     <div class="field"><label for="s-lang">認識言語</label>
       <select id="s-lang"><option value="ja-JP">日本語</option><option value="en-US">English (US)</option><option value="zh-CN">中文</option><option value="ko-KR">한국어</option></select>
     </div>
+    <div class="field"><label for="s-engine">認識の方法</label>
+      <select id="s-engine">
+        <option value="local">この端末の中だけで認識する（音声を外に送らない）</option>
+        <option value="cloud">ブラウザ標準（音声が Google / Apple などに送られることがあります）</option>
+      </select>
+      <div class="note" id="s-engineInfo" style="margin-top:6px"></div>
+      <div class="row" style="margin-top:6px"><button class="btn ghost hidden" id="s-install">認識用のデータを入れる</button></div>
+    </div>
+    <label class="row" style="margin-bottom:8px"><input type="checkbox" id="s-boost" style="width:auto;flex:none"><span class="small">マイクの音を増幅する（離れた人の声向け。PC の Chrome のみ）</span></label>
     <label class="row"><input type="checkbox" id="s-audio" style="width:auto;flex:none"><span class="small">新規メモで音声録音を既定で ON にする</span></label>
     <div class="note" style="margin-top:8px" id="s-speechInfo"></div>
   </div>
@@ -259,7 +275,7 @@ footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
 
 <script>
 'use strict';
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const DEFAULT_MODEL = 'claude-opus-5-5';
 const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@0.125.0/+esm';
 
@@ -276,9 +292,22 @@ function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add
 function debounce(fn, ms){ let t; return (...a) => { clearTimeout(t); t = setTimeout(()=>fn(...a), ms); }; }
 const KIND_LABEL = { meeting:'会議', expo:'展示会', other:'その他' };
 
+/* ------------------------------------------------------ speech capability */
+const SRClass = window.SpeechRecognition || window.webkitSpeechRecognition;
+// 端末の中だけで認識する機能（PC の新しい Chrome）。無いブラウザでは、音声はブラウザの会社のサーバーで処理されうる
+const LOCAL_API = !!SRClass && typeof SRClass.available === 'function' && 'processLocally' in SRClass.prototype;
+// 認識に好きな音（PC の音を混ぜた音・増幅した音）を渡せるか。同じ世代の Chrome で使える
+const TRACK_API = LOCAL_API && !!window.AudioContext;
+const CAN_SHARE_AUDIO = TRACK_API && !!navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+const engineOf = st => st.engine === 'local' || st.engine === 'cloud' ? st.engine : (LOCAL_API ? 'local' : 'cloud');
+async function localStatus(lang){
+  if (!LOCAL_API) return 'unavailable';
+  try { return await SRClass.available({ langs: [lang], processLocally: true }); } catch { return 'unavailable'; }
+}
+
 /* --------------------------------------------------------------- settings */
 const SETTINGS_KEY = 'mm_settings';
-function loadSettings(){ try { return Object.assign({ apiKey:'', model:DEFAULT_MODEL, extraPrompt:'', lang:'ja-JP', audioDefault:false }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { return { apiKey:'', model:DEFAULT_MODEL, extraPrompt:'', lang:'ja-JP', audioDefault:false }; } }
+function loadSettings(){ try { return Object.assign({ apiKey:'', model:DEFAULT_MODEL, extraPrompt:'', lang:'ja-JP', audioDefault:false, engine:'', boost:false, source:'mic' }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { return { apiKey:'', model:DEFAULT_MODEL, extraPrompt:'', lang:'ja-JP', audioDefault:false, engine:'', boost:false, source:'mic' }; } }
 function saveSettings(s){ try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); return true; } catch { return false; } }
 let settings = loadSettings();
 
@@ -509,11 +538,18 @@ async function renderEditor(id){
   const micBtn = $('#micBtn'), recState = $('#recState'), recSub = $('#recSub'), interim = $('#interim');
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { recSub.textContent = 'このブラウザは音声認識に未対応です。下の手入力欄でキーボードの音声入力をご利用ください。'; micBtn.disabled = true; }
+  // 音の入り口（PC の Chrome だけ。WEB 会議は PC の音とマイクを混ぜて認識する）
+  const srcChips = $('#f-src');
+  const syncSrc = () => { srcChips.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === settings.source)); $('#srcNote').classList.toggle('hidden', settings.source !== 'web'); };
+  if (CAN_SHARE_AUDIO) { $('#srcWrap').classList.remove('hidden'); syncSrc(); }
+  srcChips.addEventListener('click', e => { const c = e.target.closest('.chip'); if (!c || rec) return; settings = { ...settings, source: c.dataset.v }; saveSettings(settings); syncSrc(); });
   micBtn.addEventListener('click', async () => {
     if (rec) { await rec.stop(); rec = null; return; }
     if (!SR) return;
     rec = createRecorder({
       lang: settings.lang, audio: $('#f-audio').checked,
+      source: CAN_SHARE_AUDIO ? settings.source : 'mic', local: engineOf(settings) === 'local', boost: !!settings.boost,
+      onInfo: text => { recSub.textContent = text; },
       onFinal: addVoice,
       onInterim: text => { interim.textContent = text; },
       onState: (state, info) => {
@@ -633,15 +669,16 @@ function shrinkImage(file, max=1600, q=0.82){
 }
 
 /* ------------------------------------------------ speech + audio recorder */
-function createRecorder({ lang, audio, onFinal, onInterim, onState, onAudio }){
+function createRecorder({ lang, audio, source = 'mic', local = false, boost = false, onFinal, onInterim, onState, onAudio, onInfo = () => {} }){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let active = false, sr = null, mr = null, stream = null, wake = null, startedAt = 0, timer = null, restarts = 0, chunks = [];
+  let track = null, ac = null, inputs = [];   // 認識に渡す音（PC の音 + マイク、または増幅したマイク）
   let lastInterim = '', lastFinal = '';
   // Android の Chrome は continuous だと確定文を重ねて返すので、1 文ずつ認識して自動で再開する
   const isAndroid = /Android/i.test(navigator.userAgent);
   const status = () => onState('on', fmtClock(Date.now() - startedAt));
   function buildSR(){
-    const r = new SR(); r.lang = lang; r.continuous = !isAndroid; r.interimResults = true; r.maxAlternatives = 1;
+    const r = new SR(); r.lang = lang; if (local) r.processLocally = true; r.continuous = !isAndroid; r.interimResults = true; r.maxAlternatives = 1;
     lastFinal = '';
     r.onresult = e => {
       restarts = 0;
@@ -661,7 +698,7 @@ function createRecorder({ lang, audio, onFinal, onInterim, onState, onAudio }){
       if (!active) return;
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stop('マイクか音声認識が許可されていません。iPhone は「設定 → アプリ → Safari → マイク」と「設定 → 一般 → キーボード → 音声入力」を確認してください。', 'error'); }
       else if (e.error === 'audio-capture') { stop('マイクを使えません（ほかのアプリが使用中かもしれません）。', 'error'); }
-      else if (e.error === 'language-not-supported') { stop('この言語の音声認識は使えません。設定で認識言語を変えてください。', 'error'); }
+      else if (e.error === 'language-not-supported') { stop(local ? 'この言語は、端末の中だけの認識では使えません。設定 → 音声認識 を確認してください。' : 'この言語の音声認識は使えません。設定で認識言語を変えてください。', 'error'); }
       else if (e.error === 'network') { stop('音声認識サービスに接続できません（通信環境を確認）。', 'error'); }
       // 'no-speech' / 'aborted' -> onend で自動再開
     };
@@ -670,15 +707,59 @@ function createRecorder({ lang, audio, onFinal, onInterim, onState, onAudio }){
       // iOS/Android とも無音や一定時間で勝手に終了するので、録音中なら再開
       if (lastInterim.trim()) { onFinal(lastInterim); lastInterim = ''; }
       restarts++;
-      setTimeout(() => { if (!active) return; try { sr = buildSR(); sr.start(); } catch (err) { stop('音声認識を再開できませんでした: ' + err.message, 'error'); } }, restarts > 20 ? 1500 : 250);
+      setTimeout(() => { if (!active) return; try { sr = buildSR(); startSR(); } catch (err) { stop('音声認識を再開できませんでした: ' + err.message, 'error'); } }, restarts > 20 ? 1500 : 250);
     };
     return r;
   }
+  const startSR = () => { if (track) sr.start(track); else sr.start(); };
+  const fail = msg => { active = true; return stop(msg, 'error'); };
+  // 認識に渡す音を作る: PC の音（WEB 会議の相手の声）とマイクを混ぜる。増幅もここで行う
+  async function buildInput(){
+    let disp = null, mic = null;
+    if (source === 'web') {
+      try { disp = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, systemAudio: 'include' }); }
+      catch (err) { throw new Error(err?.name === 'NotAllowedError' ? '画面の共有が取り消されました。' : err?.name === 'InvalidStateError' ? '準備ができました。もう一度 🎤 を押してください。' : '画面の共有を始められませんでした: ' + (err?.message || err)); }
+      inputs.push(disp);
+      if (!disp.getAudioTracks().length) throw new Error('PC の音が共有されていません。共有の画面で「音声も共有」をオンにして、もう一度お試しください。');
+      disp.getAudioTracks()[0].addEventListener('ended', () => stop('共有が終わったので停止しました。'));
+    }
+    try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: source === 'web', noiseSuppression: true, autoGainControl: true } }); inputs.push(mic); }
+    catch (err) { if (!disp) throw new Error('マイクを使えません。ブラウザのマイクの許可を確認してください。'); onInfo('マイクを使えないため、PC の音だけを文字にします。'); }
+    ac = new AudioContext(); if (ac.state === 'suspended') { try { await ac.resume(); } catch {} }
+    const dest = ac.createMediaStreamDestination();
+    if (disp) ac.createMediaStreamSource(new MediaStream(disp.getAudioTracks())).connect(dest);
+    if (mic) {
+      let node = ac.createMediaStreamSource(mic);
+      if (boost) {   // 小さい音を持ち上げてから増幅する（離れた人の声向け）
+        const comp = ac.createDynamicsCompressor(); comp.threshold.value = -45; comp.knee.value = 20; comp.ratio.value = 8; comp.attack.value = 0.005; comp.release.value = 0.2;
+        const gain = ac.createGain(); gain.gain.value = 3;
+        node.connect(comp); comp.connect(gain); node = gain;
+      }
+      node.connect(dest);
+    }
+    track = dest.stream.getAudioTracks()[0];
+    return dest.stream;
+  }
   async function start(){
+    if (!SR) return fail('このブラウザは音声認識に未対応です。');
+    const needInput = source === 'web' || boost;
+    if (needInput && !TRACK_API) return fail(source === 'web' ? 'WEB 会議の音の取り込みは、PC の新しい Chrome で使えます。' : 'マイクの増幅は、PC の新しい Chrome で使えます（設定でオフにしてください）。');
+    if (local) {
+      // 音声を外に送らない設定の時は、端末内の認識が使えなければ始めない（黙って外部の認識に切り替えない）
+      let st = await localStatus(lang);
+      if (st === 'downloadable' || st === 'downloading') {
+        onInfo('認識用のデータをダウンロードしています…（初回だけ。音声は送られません）');
+        try { await SRClass.install({ langs: [lang], processLocally: true }); } catch {}
+        st = await localStatus(lang);
+      }
+      if (st !== 'available') return fail('このブラウザでは、端末の中だけの認識が使えません。設定 → 音声認識 をご確認ください（「ブラウザ標準」にすると使えますが、音声が外部に送られます）。');
+    }
+    let mixed = null;
+    if (needInput) { try { mixed = await buildInput(); } catch (err) { return fail(err.message); } }
     active = true; startedAt = Date.now();
     try {
       if (audio && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream = mixed || await navigator.mediaDevices.getUserMedia({ audio: true });
         const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported(t)) || '';
         mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
         mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -686,7 +767,7 @@ function createRecorder({ lang, audio, onFinal, onInterim, onState, onAudio }){
         mr.start(1000);
       }
     } catch (err) { console.warn('MediaRecorder unavailable', err); }
-    try { sr = buildSR(); sr.start(); }
+    try { sr = buildSR(); startSR(); }
     catch (err) { stop('音声認識を開始できませんでした: ' + err.message, 'error'); return; }
     try { wake = await navigator.wakeLock?.request('screen'); } catch {}
     document.addEventListener('visibilitychange', onVis);
@@ -699,6 +780,8 @@ function createRecorder({ lang, audio, onFinal, onInterim, onState, onAudio }){
     try { sr && sr.stop(); } catch {}
     try { if (mr && mr.state !== 'inactive') mr.stop(); } catch {}
     try { stream && stream.getTracks().forEach(t => t.stop()); } catch {}
+    try { inputs.forEach(st => st.getTracks().forEach(t => t.stop())); inputs = []; } catch {}
+    try { ac && ac.close(); } catch {} ac = null; track = null;
     try { await wake?.release(); } catch {} wake = null;
     if (lastInterim.trim()) { onFinal(lastInterim); lastInterim = ''; }
     onState(state, msg || '');
@@ -799,22 +882,37 @@ async function renderSettings(){
   setHeader('設定', true);
   view.replaceChildren($('#tpl-settings').content.cloneNode(true));
   $('#s-key').value = settings.apiKey; $('#s-prompt').value = settings.extraPrompt || '';
-  $('#s-lang').value = settings.lang; $('#s-audio').checked = !!settings.audioDefault; $('#s-ver').textContent = APP_VERSION;
+  $('#s-lang').value = settings.lang; $('#s-audio').checked = !!settings.audioDefault; $('#s-engine').value = engineOf(settings); $('#s-boost').checked = !!settings.boost; $('#s-ver').textContent = APP_VERSION;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   $('#s-speechInfo').innerHTML = (SR ? '✅ このブラウザは音声認識に対応しています。' : '⚠️ このブラウザは Web 音声認識に未対応です。') +
     (standalone ? '<br>ホーム画面アプリとして起動中です。もし音声認識が動かない場合は Safari/Chrome で直接開くか、手入力欄でキーボードの音声入力をお使いください。' : '') +
-    '<br>認識は端末やブラウザの音声認識サービス（Apple / Google）で処理されます。';
+    (CAN_SHARE_AUDIO ? '<br>💻 WEB 会議の音（相手の声）も取り込めます。メモの画面で「WEB会議」を選んでください。' : '');
   const mSel = $('#s-model'), mCus = $('#s-model-custom'), curModel = settings.model || DEFAULT_MODEL;
   const known = [...mSel.options].some(o => o.value === curModel);
   mSel.value = known ? curModel : ''; mCus.value = known ? '' : curModel;
   const syncModel = () => mCus.classList.toggle('hidden', mSel.value !== '');
   syncModel(); mSel.addEventListener('change', syncModel);
   const persist = () => {
-    settings = { ...settings, apiKey: $('#s-key').value.trim(), model: (mSel.value || mCus.value.trim()) || DEFAULT_MODEL, extraPrompt: $('#s-prompt').value, lang: $('#s-lang').value, audioDefault: $('#s-audio').checked };
+    settings = { ...settings, apiKey: $('#s-key').value.trim(), model: (mSel.value || mCus.value.trim()) || DEFAULT_MODEL, extraPrompt: $('#s-prompt').value, lang: $('#s-lang').value, audioDefault: $('#s-audio').checked, engine: $('#s-engine').value, boost: $('#s-boost').checked };
     return saveSettings(settings);
   };
-  $('#s-lang').addEventListener('change', persist); $('#s-audio').addEventListener('change', persist);
+  const showEngine = async () => {
+    const info = $('#s-engineInfo'), inst = $('#s-install'); if (!info) return;
+    inst.classList.add('hidden');
+    if ($('#s-engine').value === 'cloud') { info.className = 'note warn'; info.textContent = '音声は、ブラウザの会社（Chrome は Google、Edge は Microsoft、iPhone は Apple）のサーバーで処理されることがあります。'; return; }
+    const st = await localStatus($('#s-lang').value); if (!info.isConnected) return;
+    if (st === 'available') { info.className = 'note'; info.textContent = '✅ この端末の中だけで認識できます。音声は外に送られません。'; }
+    else if (st === 'downloadable' || st === 'downloading') { info.className = 'note'; info.textContent = '認識用のデータ（初回だけダウンロード）が必要です。音声は送られません。'; inst.classList.remove('hidden'); }
+    else { info.className = 'note warn'; info.textContent = '⚠️ このブラウザ・言語では、端末の中だけの認識が使えません（PC の新しい Chrome が必要です）。このままでは音声メモは始まりません。手入力は使えます。'; }
+  };
+  showEngine();
+  $('#s-install').addEventListener('click', async () => {
+    const info = $('#s-engineInfo'); info.textContent = 'ダウンロードしています…';
+    try { await SRClass.install({ langs: [$('#s-lang').value], processLocally: true }); } catch {}
+    showEngine();
+  });
+  for (const id of ['#s-lang', '#s-audio', '#s-engine', '#s-boost']) $(id).addEventListener('change', () => { persist(); showEngine(); });
   $('#s-save').addEventListener('click', () => { toast(persist() ? '保存しました' : '保存できませんでした'); });
   $('#s-test').addEventListener('click', async () => {
     persist(); const st = $('#s-status'); st.className = 'status';
