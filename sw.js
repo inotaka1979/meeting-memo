@@ -1,8 +1,8 @@
 /* Meeting Memo Service Worker */
-const VERSION = 'v5';
+const VERSION = 'v6';
 const SHELL = `mm-shell-${VERSION}`;
 const CDN = 'mm-cdn-v1';
-const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const ASSETS = ['./', './index.html', './manifest.json', './icon-192-white.png', './icon-512-white.png', './apple-touch-icon-white.png'];
 const CDN_HOSTS = ['cdn.jsdelivr.net'];
 
 self.addEventListener('install', e => {
