@@ -51,6 +51,7 @@ main{padding:12px;max-width:760px;margin:0 auto}
 .btn:disabled{opacity:.5;cursor:default}
 .btn.block{width:100%}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid2>*{min-width:0}
 .memo-item{display:block;width:100%;text-align:left;background:var(--card);border:0;border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:var(--shadow);cursor:pointer}
 .memo-item:active{background:var(--line)}
 .memo-item .t{font-weight:600;font-size:16px;display:flex;gap:6px;align-items:center}
@@ -106,6 +107,14 @@ details summary{cursor:pointer;color:var(--sub);font-size:13px;padding:4px 0}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
 .search{margin-bottom:10px}
 .ai-out{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.md .tblwrap{overflow-x:auto;margin:8px 0}
+.md table{border-collapse:collapse;font-size:14px;min-width:100%}
+.md th,.md td{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+.md th{background:var(--bg);white-space:nowrap}
+.viewer{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:calc(var(--sat) + 8px) 8px calc(var(--sab) + 8px)}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain}
+.viewer .vx{position:absolute;top:calc(var(--sat) + 10px);right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.2);color:#fff;font-size:22px}
+.photos .ph .open{display:block;width:100%;height:100%;padding:0;border:0;background:none}
 footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
 </style>
 </head>
@@ -137,10 +146,8 @@ footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
         <button type="button" class="chip" data-v="other">📝 その他</button>
       </div>
     </div>
-    <div class="grid2">
-      <div class="field"><label for="f-date">日時</label><input id="f-date" type="datetime-local"></div>
-      <div class="field"><label for="f-place">場所 / ブース</label><input id="f-place" placeholder="会議室A / 東3ホール B-12"></div>
-    </div>
+    <div class="field"><label for="f-date">日時</label><input id="f-date" type="datetime-local"></div>
+    <div class="field"><label for="f-place">場所 / ブース</label><input id="f-place" placeholder="会議室A / 東3ホール B-12"></div>
     <div class="field"><label for="f-people">相手・参加者（会社名・氏名・役職）</label><input id="f-people" placeholder="○○社 山田様（営業部長）, 田中"></div>
     <div class="field"><label for="f-tags">タグ（カンマ区切り）</label><input id="f-tags" placeholder="見積, 要フォロー, 新製品"></div>
   </div>
@@ -163,6 +170,7 @@ footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
     <details>
       <summary>録音（音声ファイル）の設定</summary>
       <label class="row" style="margin:6px 0"><input type="checkbox" id="f-audio" style="width:auto;flex:none"> <span class="small">文字起こしと同時に音声も録音して保存する（容量を使います）</span></label>
+      <div class="note">録音は停止した時に保存されます。iPhone では、録音を同時に行うと文字起こしが止まることがあります。その時はこのチェックを外してください。</div>
       <div id="audioList"></div>
     </details>
   </div>
@@ -189,7 +197,7 @@ footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
     <div class="status" id="aiStatus"></div>
     <div class="ai-out hidden" id="aiOutWrap">
       <div class="md" id="aiOut"></div>
-      <div class="row" style="margin-top:8px"><button class="btn ghost" id="aiEdit">✏️ 編集</button><button class="btn ghost" id="aiClear">🗑 消去</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn ghost" id="aiEdit">✏️ 編集</button><button class="btn ghost" id="aiCopy">📋 コピー</button><button class="btn ghost" id="aiClear">🗑 消去</button></div>
       <textarea id="aiRaw" class="hidden mono" style="margin-top:8px;min-height:200px"></textarea>
     </div>
   </div>
@@ -211,7 +219,15 @@ footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
   <div class="card">
     <h2>🤖 AI 議事録（Claude API）</h2>
     <div class="field"><label for="s-key">API キー</label><input id="s-key" type="password" autocomplete="off" placeholder="sk-ant-..."></div>
-    <div class="field"><label for="s-model">モデル</label><input id="s-model" placeholder="claude-opus-5"></div>
+    <div class="field"><label for="s-model">モデル</label>
+      <select id="s-model">
+        <option value="claude-opus-5-5">Claude Opus 5.5（おすすめ）</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5（速い・安い）</option>
+        <option value="claude-haiku-5-5">Claude Haiku 5.5（最も安い）</option>
+        <option value="">その他（モデル ID を入力）</option>
+      </select>
+      <input id="s-model-custom" class="hidden" style="margin-top:6px" placeholder="claude-..." autocomplete="off" autocapitalize="off" spellcheck="false">
+    </div>
     <div class="field"><label for="s-prompt">追加の指示（任意）</label><textarea id="s-prompt" placeholder="例: 社内向けの敬体で。金額は必ず表にまとめる。"></textarea></div>
     <div class="note warn">API キーはこの端末のブラウザ内にのみ保存され、Anthropic の API 以外には送信されません。共用端末では保存しないでください。</div>
     <div class="row" style="margin-top:8px"><button class="btn" id="s-save">保存</button><button class="btn ghost" id="s-test">接続テスト</button></div>
@@ -243,8 +259,8 @@ footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
 
 <script>
 'use strict';
-const APP_VERSION = '1.0.0';
-const DEFAULT_MODEL = 'claude-opus-5';
+const APP_VERSION = '1.1.0';
+const DEFAULT_MODEL = 'claude-opus-5-5';
 const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@0.125.0/+esm';
 
 /* ------------------------------------------------------------------ utils */
@@ -263,7 +279,7 @@ const KIND_LABEL = { meeting:'会議', expo:'展示会', other:'その他' };
 /* --------------------------------------------------------------- settings */
 const SETTINGS_KEY = 'mm_settings';
 function loadSettings(){ try { return Object.assign({ apiKey:'', model:DEFAULT_MODEL, extraPrompt:'', lang:'ja-JP', audioDefault:false }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { return { apiKey:'', model:DEFAULT_MODEL, extraPrompt:'', lang:'ja-JP', audioDefault:false }; } }
-function saveSettings(s){ localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); }
+function saveSettings(s){ try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); return true; } catch { return false; } }
 let settings = loadSettings();
 
 /* -------------------------------------------------------------- IndexedDB */
@@ -306,6 +322,29 @@ function newMemo(){
   return { id: uid(), title:'', kind:'meeting', date: now, place:'', people:'', tags:[], segments:[], notes:'', summary:'', createdAt: now, updatedAt: now, audio: settings.audioDefault };
 }
 
+// 読み込んだメモ・古いメモに欠けた欄があっても画面が止まらないようにそろえる
+function normalizeMemo(m){
+  const now = new Date().toISOString();
+  const str = v => typeof v === 'string' ? v : '';
+  return {
+    ...m,
+    id: String(m.id), title: str(m.title), kind: KIND_LABEL[m.kind] ? m.kind : 'other',
+    date: isNaN(new Date(m.date)) ? now : m.date, place: str(m.place), people: str(m.people),
+    tags: Array.isArray(m.tags) ? m.tags.map(String) : [],
+    segments: Array.isArray(m.segments) ? m.segments.filter(s => s && typeof s.text === 'string').map(s => ({ ...s, t: str(s.t), text: s.text })) : [],
+    notes: str(m.notes), summary: str(m.summary), createdAt: m.createdAt || now, updatedAt: m.updatedAt || now, audio: !!m.audio,
+  };
+}
+function isEmptyMemo(m){
+  return !m.title && !m.place && !m.people && !m.tags.length && !m.segments.length && !m.notes.trim() && !m.summary.trim();
+}
+function dataUrlToBlob(u){
+  const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(String(u)); if (!m) throw new Error('写真のデータが壊れています');
+  if (!m[2]) return new Blob([decodeURIComponent(m[3])], { type: m[1] });
+  const bin = atob(m[3]); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  return new Blob([a], { type: m[1] });
+}
+
 /* ------------------------------------------------------------- markdown */
 function mdInline(s){
   return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
@@ -313,9 +352,18 @@ function mdInline(s){
 function mdToHtml(md){
   const lines = String(md||'').replace(/\r/g,'').split('\n'); let html = '', list = null;
   const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
-  for (const raw of lines){
-    const l = raw.trimEnd();
+  const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  const isSep = l => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  for (let i = 0; i < lines.length; i++){
+    const l = lines[i].trimEnd();
     let m;
+    if (l.trimStart().startsWith('|') && i + 1 < lines.length && isSep(lines[i+1])) {
+      closeList();
+      html += '<div class="tblwrap"><table><thead><tr>' + cells(l).map(c => `<th>${mdInline(c)}</th>`).join('') + '</tr></thead><tbody>';
+      i += 2;
+      for (; i < lines.length && lines[i].trimStart().startsWith('|'); i++) html += '<tr>' + cells(lines[i]).map(c => `<td>${mdInline(c)}</td>`).join('') + '</tr>';
+      i--; html += '</tbody></table></div>'; continue;
+    }
     if ((m = l.match(/^(#{1,3})\s+(.*)/))) { closeList(); html += `<h${m[1].length}>${mdInline(m[2])}</h${m[1].length}>`; continue; }
     if ((m = l.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)/))) { if (list !== 'ul') { closeList(); html += '<ul>'; list = 'ul'; } html += `<li><input type="checkbox" disabled ${m[1].trim()?'checked':''}>${mdInline(m[2])}</li>`; continue; }
     if ((m = l.match(/^\s*[-*]\s+(.*)/))) { if (list !== 'ul') { closeList(); html += '<ul>'; list = 'ul'; } html += `<li>${mdInline(m[1])}</li>`; continue; }
@@ -347,11 +395,13 @@ function memoToMarkdown(m){
 const view = $('#view');
 let current = null;          // memo being edited
 let rec = null;              // recognizer controller
+let leaveEditor = null;      // 編集画面を離れる時の後始末（保存・空メモの削除）
 window.addEventListener('hashchange', route);
 $('#backBtn').addEventListener('click', () => { location.hash = '#/'; });
 $('#settingsBtn').addEventListener('click', () => { location.hash = location.hash === '#/settings' ? '#/' : '#/settings'; });
 async function route(){
   if (rec) { await rec.stop(); rec = null; }
+  if (leaveEditor) { const f = leaveEditor; leaveEditor = null; try { await f(); } catch (err) { console.error(err); } }
   const h = location.hash || '#/';
   if (h.startsWith('#/memo/')) return renderEditor(h.slice(7));
   if (h === '#/settings') return renderSettings();
@@ -364,7 +414,7 @@ async function renderList(){
   setHeader('Meeting Memo', false);
   view.replaceChildren($('#tpl-list').content.cloneNode(true));
   $('#newBtn').addEventListener('click', async () => { const m = newMemo(); await DB.put(m); location.hash = '#/memo/' + m.id; });
-  const memos = (await DB.all()).sort((a,b) => (b.date||'').localeCompare(a.date||''));
+  const memos = (await DB.all()).map(normalizeMemo).sort((a,b) => (b.date||'').localeCompare(a.date||''));
   const list = $('#memoList');
   const draw = (q='') => {
     const ql = q.trim().toLowerCase();
@@ -385,8 +435,9 @@ async function renderList(){
 
 /* ---------------------------------------------------------------- editor */
 async function renderEditor(id){
-  const m = await DB.get(id);
-  if (!m) { toast('メモが見つかりません'); location.hash = '#/'; return; }
+  const raw = await DB.get(id);
+  if (!raw) { toast('メモが見つかりません'); location.hash = '#/'; return; }
+  const m = normalizeMemo(raw);
   current = m;
   setHeader(m.title || '新しいメモ', true);
   view.replaceChildren($('#tpl-editor').content.cloneNode(true));
@@ -399,17 +450,38 @@ async function renderEditor(id){
   syncKind();
   kindChips.addEventListener('click', e => { const c = e.target.closest('.chip'); if (!c) return; m.kind = c.dataset.v; syncKind(); save(); });
 
-  const save = debounce(async () => {
-    m.title = $('#f-title').value.trim(); m.place = $('#f-place').value.trim(); m.people = $('#f-people').value.trim();
-    m.notes = $('#f-notes').value; m.audio = $('#f-audio').checked;
-    m.tags = $('#f-tags').value.split(/[,、，]/).map(s=>s.trim()).filter(Boolean);
-    const d = new Date($('#f-date').value); if (!isNaN(d)) m.date = d.toISOString();
+  const el = { title: $('#f-title'), date: $('#f-date'), place: $('#f-place'), people: $('#f-people'), tags: $('#f-tags'), notes: $('#f-notes'), audio: $('#f-audio'), status: $('#saveStatus') };
+  let saveTimer = null, deleted = false;
+  const commit = async () => {
+    if (deleted) return;
+    m.title = el.title.value.trim(); m.place = el.place.value.trim(); m.people = el.people.value.trim();
+    m.notes = el.notes.value; m.audio = el.audio.checked;
+    m.tags = el.tags.value.split(/[,、，]/).map(s=>s.trim()).filter(Boolean);
+    const d = new Date(el.date.value); if (!isNaN(d)) m.date = d.toISOString();
     m.updatedAt = new Date().toISOString();
-    await DB.put(m);
-    $('#title').textContent = m.title || '新しいメモ';
-    $('#saveStatus').textContent = '保存済 ' + fmtDT(m.updatedAt).slice(11);
-  }, 400);
-  const saveNow = async () => { save(); await new Promise(r => setTimeout(r, 450)); };
+    try {
+      await DB.put(m);
+      if (current === m) $('#title').textContent = m.title || '新しいメモ';
+      el.status.className = 'status'; el.status.textContent = '保存済 ' + fmtDT(m.updatedAt).slice(11);
+    } catch (err) {
+      console.error(err);
+      el.status.className = 'status err'; el.status.textContent = '保存できませんでした（端末の空き容量を確認してください）';
+    }
+  };
+  const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(commit, 400); };
+  const saveNow = async () => { clearTimeout(saveTimer); await commit(); };
+  // アプリを閉じる・裏に回す時は、待たずに保存する（iPhone は裏のアプリをすぐ止める）
+  const onHide = () => { if (document.visibilityState === 'hidden') saveNow(); };
+  document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('pagehide', saveNow);
+  leaveEditor = async () => {
+    document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', saveNow);
+    await saveNow();
+    objectUrls.forEach(u => URL.revokeObjectURL(u)); objectUrls = [];
+    // 何も書かずに戻ったメモは残さない
+    if (!deleted && isEmptyMemo(m) && !(await DB.mediaByMemo(m.id)).length) { deleted = true; await DB.del(m.id); }
+    if (current === m) current = null;
+  };
   for (const sel of ['#f-title','#f-date','#f-place','#f-people','#f-tags','#f-notes','#f-audio']) $(sel).addEventListener('input', save);
 
   // --- segments
@@ -423,7 +495,14 @@ async function renderEditor(id){
   segBox.addEventListener('input', e => { const t = e.target; if (t.tagName !== 'TEXTAREA') return; autoGrow(t); const i = +t.closest('.seg').dataset.i; m.segments[i].text = t.value; save(); });
   segBox.addEventListener('click', e => { const b = e.target.closest('.del'); if (!b) return; const i = +b.closest('.seg').dataset.i; m.segments.splice(i, 1); drawSegs(); save(); });
   drawSegs();
-  const addSegment = (text, src) => { text = text.trim(); if (!text) return; const d = new Date(); m.segments.push({ t: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`, text, src, at: d.toISOString() }); drawSegs(); save(); };
+  const addSegment = (text, src) => { text = text.trim(); if (!text) return; const d = new Date(); m.segments.push({ t: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`, text, src, at: d.toISOString() }); drawSegs(); saveNow(); }  // 話した内容はすぐ保存する;
+  // 音声認識が「前の確定文 + 続き」を出し直した時は、行を足さずに直前の行を書き換える
+  let lastVoiceSeg = null;
+  const addVoice = (text, replace) => {
+    text = text.trim(); if (!text) return;
+    if (replace && lastVoiceSeg && m.segments.includes(lastVoiceSeg)) { lastVoiceSeg.text = text; drawSegs(); saveNow(); return; }
+    addSegment(text, 'voice'); lastVoiceSeg = m.segments[m.segments.length - 1];
+  };
   $('#addManual').addEventListener('click', () => { addSegment($('#f-manual').value, 'manual'); $('#f-manual').value = ''; });
 
   // --- speech recognition + audio recording
@@ -432,9 +511,10 @@ async function renderEditor(id){
   if (!SR) { recSub.textContent = 'このブラウザは音声認識に未対応です。下の手入力欄でキーボードの音声入力をご利用ください。'; micBtn.disabled = true; }
   micBtn.addEventListener('click', async () => {
     if (rec) { await rec.stop(); rec = null; return; }
+    if (!SR) return;
     rec = createRecorder({
       lang: settings.lang, audio: $('#f-audio').checked,
-      onFinal: text => addSegment(text, 'voice'),
+      onFinal: addVoice,
       onInterim: text => { interim.textContent = text; },
       onState: (state, info) => {
         const on = state === 'on';
@@ -457,13 +537,13 @@ async function renderEditor(id){
   const photosBox = $('#photos'), audioBox = $('#audioList');
   let objectUrls = [];
   async function drawMedia(){
-    objectUrls.forEach(URL.revokeObjectURL); objectUrls = [];
+    objectUrls.forEach(u => URL.revokeObjectURL(u)); objectUrls = [];
     const items = await DB.mediaByMemo(m.id);
     const ph = items.filter(x => x.type === 'photo'), au = items.filter(x => x.type === 'audio');
-    photosBox.innerHTML = ph.map(p => { const u = URL.createObjectURL(p.blob); objectUrls.push(u); return `<div class="ph" data-id="${esc(p.id)}"><a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="写真"></a><button class="x" aria-label="写真を削除">×</button></div>`; }).join('');
+    photosBox.innerHTML = ph.map(p => { const u = URL.createObjectURL(p.blob); objectUrls.push(u); return `<div class="ph" data-id="${esc(p.id)}"><button type="button" class="open" aria-label="写真を大きく表示"><img src="${u}" alt="写真"></button><button class="x" aria-label="写真を削除">×</button></div>`; }).join('');
     audioBox.innerHTML = au.map(a => { const u = URL.createObjectURL(a.blob); objectUrls.push(u); return `<div class="audio-item" data-id="${esc(a.id)}"><audio controls preload="none" src="${u}"></audio><span class="small">${Math.round(a.size/1024)}KB</span><button class="del" aria-label="音声を削除">×</button></div>`; }).join('');
   }
-  photosBox.addEventListener('click', async e => { const b = e.target.closest('.x'); if (!b) return; if (!confirm('この写真を削除しますか？')) return; await DB.mediaDel(b.closest('.ph').dataset.id); drawMedia(); });
+  photosBox.addEventListener('click', async e => { const o = e.target.closest('.open'); if (o) { showPhoto(o.querySelector('img').src); return; } const b = e.target.closest('.x'); if (!b) return; if (!confirm('この写真を削除しますか？')) return; await DB.mediaDel(b.closest('.ph').dataset.id); drawMedia(); });
   audioBox.addEventListener('click', async e => { const b = e.target.closest('.del'); if (!b) return; if (!confirm('この音声を削除しますか？')) return; await DB.mediaDel(b.closest('.audio-item').dataset.id); drawMedia(); });
   const onFiles = async e => {
     for (const f of e.target.files || []) {
@@ -482,6 +562,7 @@ async function renderEditor(id){
   drawSummary();
   $('#aiEdit').addEventListener('click', () => { const showRaw = aiRaw.classList.toggle('hidden') === false; aiOut.classList.toggle('hidden', showRaw); $('#aiEdit').textContent = showRaw ? '👁 プレビュー' : '✏️ 編集'; });
   aiRaw.addEventListener('input', () => { m.summary = aiRaw.value; aiOut.innerHTML = mdToHtml(m.summary); save(); });
+  $('#aiCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(m.summary); toast('議事録をコピーしました'); } catch { toast('コピーに失敗しました'); } });
   $('#aiClear').addEventListener('click', () => { if (!confirm('AI 議事録を消去しますか？')) return; m.summary = ''; drawSummary(); save(); });
   aiBtn.addEventListener('click', async () => {
     if (!settings.apiKey) { if (confirm('AI 議事録には Claude API キーが必要です。設定画面を開きますか？')) location.hash = '#/settings'; return; }
@@ -524,9 +605,16 @@ async function renderEditor(id){
     if (!confirm('このメモを削除しますか？（写真・音声も削除されます）')) return;
     if (rec) { await rec.stop(); rec = null; }
     for (const x of await DB.mediaByMemo(m.id)) await DB.mediaDel(x.id);
+    clearTimeout(saveTimer); deleted = true;
     await DB.del(m.id); toast('削除しました'); location.hash = '#/';
   });
   if (!m.title) $('#f-title').focus();
+}
+function showPhoto(src){
+  const v = document.createElement('div'); v.className = 'viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', '写真');
+  const img = document.createElement('img'); img.src = src; img.alt = '写真';
+  const x = document.createElement('button'); x.className = 'vx'; x.setAttribute('aria-label', '閉じる'); x.textContent = '×';
+  v.append(img, x); v.addEventListener('click', () => v.remove()); document.body.appendChild(v);
 }
 function downloadBlob(blob, name){ const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u), 3000); }
 function shrinkImage(file, max=1600, q=0.82){
@@ -548,23 +636,34 @@ function shrinkImage(file, max=1600, q=0.82){
 function createRecorder({ lang, audio, onFinal, onInterim, onState, onAudio }){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let active = false, sr = null, mr = null, stream = null, wake = null, startedAt = 0, timer = null, restarts = 0, chunks = [];
-  let lastInterim = '';
+  let lastInterim = '', lastFinal = '';
+  // Android の Chrome は continuous だと確定文を重ねて返すので、1 文ずつ認識して自動で再開する
+  const isAndroid = /Android/i.test(navigator.userAgent);
   const status = () => onState('on', fmtClock(Date.now() - startedAt));
   function buildSR(){
-    const r = new SR(); r.lang = lang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    const r = new SR(); r.lang = lang; r.continuous = !isAndroid; r.interimResults = true; r.maxAlternatives = 1;
+    lastFinal = '';
     r.onresult = e => {
+      restarts = 0;
       let interimText = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i]; const t = res[0].transcript;
-        if (res.isFinal) { onFinal(t); lastInterim = ''; } else interimText += t;
+        if (res.isFinal) {
+          const cur = t.trim(); lastInterim = '';
+          if (!cur || cur === lastFinal) continue;                                   // 同じ確定文の出し直し
+          const grows = lastFinal.length >= 4 && cur.startsWith(lastFinal);         // 前の確定文 + 続き
+          onFinal(cur, grows); lastFinal = cur;
+        } else interimText += t;
       }
-      if (interimText) { lastInterim = interimText; onInterim(interimText); }
+      lastInterim = interimText; onInterim(interimText);
     };
     r.onerror = e => {
       if (!active) return;
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stop('マイクの使用が許可されていません。設定 → Safari → マイク を確認してください。', 'error'); }
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stop('マイクか音声認識が許可されていません。iPhone は「設定 → アプリ → Safari → マイク」と「設定 → 一般 → キーボード → 音声入力」を確認してください。', 'error'); }
+      else if (e.error === 'audio-capture') { stop('マイクを使えません（ほかのアプリが使用中かもしれません）。', 'error'); }
+      else if (e.error === 'language-not-supported') { stop('この言語の音声認識は使えません。設定で認識言語を変えてください。', 'error'); }
       else if (e.error === 'network') { stop('音声認識サービスに接続できません（通信環境を確認）。', 'error'); }
-      // 'no-speech' / 'aborted' / 'audio-capture' -> onend で自動再開
+      // 'no-speech' / 'aborted' -> onend で自動再開
     };
     r.onend = () => {
       if (!active) return;
@@ -593,7 +692,7 @@ function createRecorder({ lang, audio, onFinal, onInterim, onState, onAudio }){
     document.addEventListener('visibilitychange', onVis);
     timer = setInterval(status, 1000); status();
   }
-  async function onVis(){ if (document.visibilityState === 'visible' && active && !wake) { try { wake = await navigator.wakeLock?.request('screen'); } catch {} } }
+  async function onVis(){ if (document.visibilityState === 'visible' && active && (!wake || wake.released)) { try { wake = await navigator.wakeLock?.request('screen'); } catch {} } }
   async function stop(msg, state='off'){
     if (!active) return; active = false;
     clearInterval(timer); document.removeEventListener('visibilitychange', onVis);
@@ -676,7 +775,7 @@ async function generateMinutes(m, { onStatus, onDelta }){
   onStatus('議事録を生成中…');
   const stream = client.messages.stream({
     model: settings.model || DEFAULT_MODEL,
-    max_tokens: 16000,
+    max_tokens: 32000,
     system: systemPrompt(m.kind, settings.extraPrompt),
     messages: [{ role:'user', content: buildPrompt(m) }],
   });
@@ -699,19 +798,24 @@ async function testApi(){
 async function renderSettings(){
   setHeader('設定', true);
   view.replaceChildren($('#tpl-settings').content.cloneNode(true));
-  $('#s-key').value = settings.apiKey; $('#s-model').value = settings.model || DEFAULT_MODEL; $('#s-prompt').value = settings.extraPrompt || '';
+  $('#s-key').value = settings.apiKey; $('#s-prompt').value = settings.extraPrompt || '';
   $('#s-lang').value = settings.lang; $('#s-audio').checked = !!settings.audioDefault; $('#s-ver').textContent = APP_VERSION;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   $('#s-speechInfo').innerHTML = (SR ? '✅ このブラウザは音声認識に対応しています。' : '⚠️ このブラウザは Web 音声認識に未対応です。') +
     (standalone ? '<br>ホーム画面アプリとして起動中です。もし音声認識が動かない場合は Safari/Chrome で直接開くか、手入力欄でキーボードの音声入力をお使いください。' : '') +
     '<br>認識は端末やブラウザの音声認識サービス（Apple / Google）で処理されます。';
+  const mSel = $('#s-model'), mCus = $('#s-model-custom'), curModel = settings.model || DEFAULT_MODEL;
+  const known = [...mSel.options].some(o => o.value === curModel);
+  mSel.value = known ? curModel : ''; mCus.value = known ? '' : curModel;
+  const syncModel = () => mCus.classList.toggle('hidden', mSel.value !== '');
+  syncModel(); mSel.addEventListener('change', syncModel);
   const persist = () => {
-    settings = { ...settings, apiKey: $('#s-key').value.trim(), model: $('#s-model').value.trim() || DEFAULT_MODEL, extraPrompt: $('#s-prompt').value, lang: $('#s-lang').value, audioDefault: $('#s-audio').checked };
-    saveSettings(settings);
+    settings = { ...settings, apiKey: $('#s-key').value.trim(), model: (mSel.value || mCus.value.trim()) || DEFAULT_MODEL, extraPrompt: $('#s-prompt').value, lang: $('#s-lang').value, audioDefault: $('#s-audio').checked };
+    return saveSettings(settings);
   };
   $('#s-lang').addEventListener('change', persist); $('#s-audio').addEventListener('change', persist);
-  $('#s-save').addEventListener('click', () => { persist(); toast('保存しました'); });
+  $('#s-save').addEventListener('click', () => { toast(persist() ? '保存しました' : '保存できませんでした'); });
   $('#s-test').addEventListener('click', async () => {
     persist(); const st = $('#s-status'); st.className = 'status';
     if (!settings.apiKey) { st.className = 'status err'; st.textContent = 'API キーを入力してください'; return; }
@@ -732,9 +836,10 @@ async function renderSettings(){
       const data = JSON.parse(await f.text());
       if (data.app !== 'meeting-memo' || !Array.isArray(data.memos)) throw new Error('形式が違います');
       if (!confirm(`${data.memos.length} 件のメモを読み込みます。同じ ID のメモは上書きされます。よろしいですか？`)) return;
-      for (const m of data.memos) await DB.put(m);
-      for (const p of data.photos || []) { const blob = await (await fetch(p.data)).blob(); await DB.mediaPut({ id: p.id, memoId: p.memoId, type:'photo', mime: p.mime, size: blob.size, createdAt: p.createdAt, blob }); }
-      toast('読み込みました'); showStorage();
+      const memos = data.memos.filter(m => m && m.id != null).map(normalizeMemo);
+      for (const m of memos) await DB.put(m);
+      for (const p of data.photos || []) { const blob = dataUrlToBlob(p.data); await DB.mediaPut({ id: p.id, memoId: p.memoId, type:'photo', mime: p.mime, size: blob.size, createdAt: p.createdAt, blob }); }
+      toast(`${memos.length} 件を読み込みました`); showStorage();
     } catch (err) { toast('読み込み失敗: ' + err.message); }
     e.target.value = '';
   });
