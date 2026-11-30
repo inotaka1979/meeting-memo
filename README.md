@@ -38,7 +38,7 @@
 index.html           アプリ本体（HTML/CSS/JS 単一ファイル）
 manifest.json        PWA マニフェスト
 sw.js                Service Worker（アプリシェルのオフラインキャッシュ）
-icon-192.png / icon-512.png / apple-touch-icon.png
+icon-192-white.png / icon-512-white.png / apple-touch-icon-white.png
 ```
 
 ## 会社の PC で使う（対面・WEB 会議）
