@@ -1,5 +1,5 @@
 /* Meeting Memo Service Worker */
-const VERSION = 'v6';
+const VERSION = 'v7';
 const SHELL = `mm-shell-${VERSION}`;
 const CDN = 'mm-cdn-v1';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192-white.png', './icon-512-white.png', './apple-touch-icon-white.png'];

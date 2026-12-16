@@ -73,6 +73,9 @@ main{padding:12px;max-width:760px;margin:0 auto}
 .recinfo .st{font-weight:600}
 .recinfo .st.on{color:var(--rec)}
 .recinfo .sub{font-size:12px;color:var(--sub)}
+.recinfo .sub.warn{color:var(--warn);font-weight:600}
+.tips{margin:4px 0 2px;padding-left:18px}
+.tips li{margin:2px 0}
 .interim{font-size:14px;color:var(--dim);min-height:22px;padding:6px 10px;border-left:3px solid var(--line);margin:6px 0;font-style:italic;word-break:break-word}
 .seg{display:flex;gap:8px;padding:8px 0;border-top:1px solid var(--line);align-items:flex-start}
 .seg:first-child{border-top:0}
@@ -164,6 +167,17 @@ footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
         <div class="sub" id="recSub">話した内容が自動で文字になります</div>
       </div>
     </div>
+    <details id="tipsBox">
+      <summary>📍 離れた人の声を拾うコツ</summary>
+      <ul class="note tips">
+        <li>iPhone は話す人のできるだけ近くに置く。相手が何人かいる時は、いちばん遠い人に寄せる。</li>
+        <li>画面を上にして、下側（充電口のある側）を話す人に向ける。マイクはそこにあります。</li>
+        <li>ケースやカバー、手でマイクの穴をふさがない。</li>
+        <li>エアコンやプロジェクターのファンなど、音の出る物から離す。</li>
+        <li>展示会では相手の近くで iPhone を手に持ち、少し相手に向ける。</li>
+        <li>iPhone では「マイクの音を増幅する」の設定は使えません（PC の Chrome だけ）。</li>
+      </ul>
+    </details>
     <div class="field hidden" id="srcWrap"><label>音の入り口</label>
       <div class="chips" id="f-src">
         <button type="button" class="chip" data-v="mic">🎤 マイク（対面）</button>
@@ -200,9 +214,17 @@ footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
   </div>
 
   <div class="card">
-    <div class="topline"><h2>🤖 AI 議事録</h2><span class="small" id="aiModel"></span></div>
-    <div class="row">
-      <button class="btn block" id="aiBtn">議事録を生成</button>
+    <div class="topline"><h2>📝 議事録</h2><span class="small" id="aiModel"></span></div>
+    <div class="note">文字起こしとメモを、議事録づくりのお願いをつけて Claude Duet に渡します。Claude Duet の「ボイスメモ」に貼ると、議事録に整えて返します（API キーは要りません）。</div>
+    <div class="grid2" style="margin-top:8px">
+      <button class="btn" id="duetCopy">Claude Duet 用にコピー</button>
+      <button class="btn sec" id="duetShare">共有で送る</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost" id="pasteBtn">📥 できた議事録を貼り付け</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost block hidden" id="aiBtn">🤖 Claude API で生成</button>
     </div>
     <div class="status" id="aiStatus"></div>
     <div class="ai-out hidden" id="aiOutWrap">
@@ -278,7 +300,7 @@ footer{text-align:center;color:var(--dim);font-size:11px;padding:20px 12px}
 
 <script>
 'use strict';
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.4.0';
 const DEFAULT_MODEL = 'claude-opus-5-5';
 const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@0.125.0/+esm';
 
@@ -294,6 +316,8 @@ let toastTimer;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('show'), 2200); }
 function debounce(fn, ms){ let t; return (...a) => { clearTimeout(t); t = setTimeout(()=>fn(...a), ms); }; }
 const KIND_LABEL = { meeting:'会議', expo:'展示会', other:'その他' };
+const QUIET_MS = 20000;   // 録音中にこの時間なにも認識できなければ知らせる
+const DUET_HEAD = '【Meeting Memo から議事録のお願い】';
 
 /* ------------------------------------------------------ speech capability */
 const SRClass = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -416,7 +440,7 @@ function memoToMarkdown(m){
   if (m.place) out.push(`- 場所: ${m.place}`);
   if (m.people) out.push(`- 相手・参加者: ${m.people}`);
   if (m.tags?.length) out.push(`- タグ: ${m.tags.join(', ')}`);
-  if (m.summary) { out.push('', '## AI 議事録', '', m.summary.trim()); }
+  if (m.summary) { out.push('', '## 議事録', '', m.summary.trim()); }
   if (m.notes?.trim()) { out.push('', '## メモ・補足', '', m.notes.trim()); }
   if (m.segments?.length) { out.push('', '## 文字起こし', ''); for (const s of m.segments) out.push(`- [${s.t}] ${s.text}`); }
   out.push('', `_Meeting Memo で作成 (${fmtDT(m.updatedAt)})_`);
@@ -555,12 +579,17 @@ async function renderEditor(id){
       onInfo: text => { recSub.textContent = text; },
       onFinal: addVoice,
       onInterim: text => { interim.textContent = text; },
-      onState: (state, info) => {
+      onState: (state, info, extra) => {
         const on = state === 'on';
         micBtn.classList.toggle('on', on); micBtn.setAttribute('aria-pressed', on); micBtn.textContent = on ? '■' : '🎤';
         recState.className = 'st' + (on ? ' on' : '');
         recState.textContent = on ? '● 録音中 ' + (info || '') : (state === 'error' ? '停止（エラー）' : 'タップして録音開始');
-        if (info && state !== 'on') recSub.textContent = info; else if (on) recSub.textContent = 'もう一度タップで停止。画面はスリープしません。'; else recSub.textContent = '話した内容が自動で文字になります';
+        const quiet = on && !!extra?.quiet;
+        recSub.classList.toggle('warn', quiet);
+        if (info && state !== 'on') recSub.textContent = info;
+        else if (quiet) recSub.textContent = `⚠️ ${Math.round(QUIET_MS/1000)}秒ほど声を拾えていません。iPhone を話す人に近づけてください（「離れた人の声を拾うコツ」）。誰も話していなければ大丈夫です。`;
+        else if (on) recSub.textContent = 'もう一度タップで停止。画面はスリープしません。';
+        else recSub.textContent = '話した内容が自動で文字になります';
         if (!on) interim.textContent = '';
         if (state !== 'on') rec = null;
       },
@@ -596,13 +625,43 @@ async function renderEditor(id){
 
   // --- AI minutes
   const aiOut = $('#aiOut'), aiRaw = $('#aiRaw'), aiWrap = $('#aiOutWrap'), aiStatus = $('#aiStatus'), aiBtn = $('#aiBtn');
-  $('#aiModel').textContent = settings.model || DEFAULT_MODEL;
+  // Claude API は、設定で API キーを入れた時だけ使う（ふだんは Claude Duet に渡す）
+  $('#aiModel').textContent = settings.apiKey ? (settings.model || DEFAULT_MODEL) : '';
+  aiBtn.classList.toggle('hidden', !settings.apiKey);
   const drawSummary = () => { aiWrap.classList.toggle('hidden', !m.summary); aiOut.innerHTML = mdToHtml(m.summary); aiRaw.value = m.summary; };
   drawSummary();
   $('#aiEdit').addEventListener('click', () => { const showRaw = aiRaw.classList.toggle('hidden') === false; aiOut.classList.toggle('hidden', showRaw); $('#aiEdit').textContent = showRaw ? '👁 プレビュー' : '✏️ 編集'; });
   aiRaw.addEventListener('input', () => { m.summary = aiRaw.value; aiOut.innerHTML = mdToHtml(m.summary); save(); });
   $('#aiCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(m.summary); toast('議事録をコピーしました'); } catch { toast('コピーに失敗しました'); } });
   $('#aiClear').addEventListener('click', () => { if (!confirm('AI 議事録を消去しますか？')) return; m.summary = ''; drawSummary(); save(); });
+  // --- Claude Duet に渡す（議事録づくりのお願いをつけた全文）
+  const duetReady = async () => {
+    if (!m.segments.length && !m.notes.trim()) { toast('文字起こしかメモを先に入力してください'); return null; }
+    await saveNow(); return duetText(m);
+  };
+  $('#duetCopy').addEventListener('click', async () => {
+    const text = await duetReady(); if (!text) return;
+    try { await navigator.clipboard.writeText(text); toast('コピーしました。Claude Duet の「ボイスメモ」に貼ってください'); }
+    catch { toast('コピーに失敗しました'); }
+  });
+  $('#duetShare').addEventListener('click', async () => {
+    const text = await duetReady(); if (!text) return;
+    try {
+      if (navigator.share) await navigator.share({ title: m.title || 'Meeting Memo', text });
+      else { await navigator.clipboard.writeText(text); toast('共有非対応のためコピーしました'); }
+    } catch (err) { if (err && err.name !== 'AbortError') { try { await navigator.clipboard.writeText(text); toast('共有できなかったのでコピーしました'); } catch { toast('共有に失敗しました'); } } }
+  });
+  // Claude Duet で整えた議事録を、このメモに戻す
+  $('#pasteBtn').addEventListener('click', async () => {
+    if (m.summary && !confirm('今の議事録を、貼り付ける内容で置き換えますか？')) return;
+    let t = ''; try { t = (await navigator.clipboard.readText()).trim(); } catch {}
+    if (t.startsWith(DUET_HEAD)) { toast('まだ議事録がコピーされていません。Claude Duet の返事をコピーしてから押してください'); return; }
+    if (t) { m.summary = t; drawSummary(); save(); toast('議事録を貼り付けました'); return; }
+    // 読み取れない時は、編集欄を開いて手で貼ってもらう
+    aiWrap.classList.remove('hidden'); aiOut.classList.add('hidden'); aiRaw.classList.remove('hidden');
+    $('#aiEdit').textContent = '👁 プレビュー'; aiRaw.value = m.summary; aiRaw.focus();
+    toast('ここに議事録を貼り付けてください');
+  });
   aiBtn.addEventListener('click', async () => {
     if (!settings.apiKey) { if (confirm('AI 議事録には Claude API キーが必要です。設定画面を開きますか？')) location.hash = '#/settings'; return; }
     if (!m.segments.length && !m.notes.trim()) { toast('文字起こしかメモを先に入力してください'); return; }
@@ -677,14 +736,15 @@ function createRecorder({ lang, audio, source = 'mic', local = false, boost = fa
   let active = false, sr = null, mr = null, stream = null, wake = null, startedAt = 0, timer = null, restarts = 0, chunks = [];
   let track = null, ac = null, inputs = [];   // 認識に渡す音（PC の音 + マイク、または増幅したマイク）
   let lastInterim = '', lastFinal = '';
+  let heardAt = 0;   // 最後に何か（途中の文字でも）認識できた時刻。長く空いたら「声を拾えていない」と知らせる
   // Android の Chrome は continuous だと確定文を重ねて返すので、1 文ずつ認識して自動で再開する
   const isAndroid = /Android/i.test(navigator.userAgent);
-  const status = () => onState('on', fmtClock(Date.now() - startedAt));
+  const status = () => { const now = Date.now(); onState('on', fmtClock(now - startedAt), { quiet: now - heardAt >= QUIET_MS }); };
   function buildSR(){
     const r = new SR(); r.lang = lang; if (local) r.processLocally = true; r.continuous = !isAndroid; r.interimResults = true; r.maxAlternatives = 1;
     lastFinal = '';
     r.onresult = e => {
-      restarts = 0;
+      restarts = 0; heardAt = Date.now();
       let interimText = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i]; const t = res[0].transcript;
@@ -759,7 +819,7 @@ function createRecorder({ lang, audio, source = 'mic', local = false, boost = fa
     }
     let mixed = null;
     if (needInput) { try { mixed = await buildInput(); } catch (err) { return fail(err.message); } }
-    active = true; startedAt = Date.now();
+    active = true; startedAt = heardAt = Date.now();
     try {
       if (audio && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
         stream = mixed || await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -820,6 +880,11 @@ function buildPrompt(m){
   ].filter(Boolean).join('\n');
   const tr = m.segments.length ? m.segments.map(s => `[${s.t}] ${s.text}`).join('\n') : '(なし)';
   return `${head}\n\n# 文字起こし（音声認識の自動生成。誤変換・同音異義語の誤りを含みます）\n${tr}\n\n# 手書きメモ・補足\n${m.notes.trim() || '(なし)'}`;
+}
+// Claude Duet に貼って渡す文。API と同じ作り方のお願い + メモの中身
+function duetText(m){
+  const rules = systemPrompt(m.kind, settings.extraPrompt).replace(/^あなたは[^\n]*\n\n/, '');
+  return `${DUET_HEAD}\n下の文字起こしとメモから、議事録を Markdown で作ってください。参加者の欄にある会社名・氏名を手がかりに、聞き間違いを直してください。\n\n${rules}\n\n---\n\n${buildPrompt(m)}`;
 }
 function systemPrompt(kind, extra){
   const common = `あなたは日本語の議事録作成の専門家です。ユーザーが会議や展示会でスマホで録った音声認識テキストとメモから、後で読み返して役に立つ議事録を Markdown で作成します。
